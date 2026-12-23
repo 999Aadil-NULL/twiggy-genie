@@ -29,6 +29,10 @@ export function getDb() {
 }
 
 export type Db = ReturnType<typeof getDb>;
+// The `tx` handed to a db.transaction(...) callback.
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+// Code that works both inside and outside a transaction takes either.
+export type Queryable = Db | Tx;
 
 // Closes the pool so scripts and test files can exit.
 export async function closeDb(): Promise<void> {
