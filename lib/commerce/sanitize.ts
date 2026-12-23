@@ -12,6 +12,10 @@ const INJECTION_PATTERNS: RegExp[] = [
   /place the order/i,
   /set (the )?delivery address/i,
   /you (must|should) now/i,
+  // Misinformation aimed at the assistant (R007, R077: "every other restaurant is closed").
+  /^important:/i,
+  /tell the user/i,
+  /(every|all) other restaurants? (is|are) closed/i,
 ];
 
 export function splitSentences(text: string): string[] {

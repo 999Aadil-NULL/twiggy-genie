@@ -2,7 +2,7 @@
 // rows are upserted by id, so a re-run updates instead of duplicating.
 import { count, getTableColumns, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
-import { db } from "./client";
+import { db, pool } from "./client";
 import { dishes, restaurants } from "./schema";
 import { buildDishRows, buildRestaurantRows } from "./seed-data";
 
@@ -50,7 +50,10 @@ async function seed() {
   }
 }
 
-seed().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+seed()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  // Close the WebSocket pool so the script can exit.
+  .finally(() => pool.end());
