@@ -1,0 +1,325 @@
+// M3: confirmation id, place_order guardrails, concurrency, track and cancel, against the
+// real database. Every user created here (and their orders) is deleted afterwards.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+
+describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", async () => {
+  const { eq, inArray } = await import("drizzle-orm");
+  const { getDb, closeDb } = await import("../lib/db/client");
+  const schema = await import("../lib/db/schema");
+  const { apiTokens, cartItems, carts, confirmations, orderEvents, orders, profiles, restaurants, users } = schema;
+  const { createUserWithProfile, updateProfile } = await import("../lib/commerce/profile");
+  const { AppError } = await import("../lib/commerce/errors");
+  const cart = await import("../lib/commerce/cart");
+  const ordersService = await import("../lib/commerce/orders");
+  const { SIM_SPEED } = await import("../lib/config");
+  const { setSessionCookie } = await import("../lib/auth/session");
+  const { NextResponse } = await import("next/server");
+  const placeRoute = await import("../app/api/orders/place/route");
+  const previewRoute = await import("../app/api/orders/preview/route");
+
+  // Connect in beforeAll, not here: a skipped describe still runs this callback.
+  let db!: import("../lib/db/client").Db;
+  beforeAll(() => {
+    db = getDb();
+  });
+
+  const createdUserIds: string[] = [];
+
+  afterAll(async () => {
+    if (createdUserIds.length > 0) {
+      const userOrders = await db.select({ id: orders.id }).from(orders).where(inArray(orders.userId, createdUserIds));
+      if (userOrders.length > 0) {
+        await db.delete(orderEvents).where(inArray(orderEvents.orderId, userOrders.map((o) => o.id)));
+      }
+      await db.delete(orders).where(inArray(orders.userId, createdUserIds));
+      await db.delete(confirmations).where(inArray(confirmations.userId, createdUserIds));
+      const userCarts = await db.select({ id: carts.id }).from(carts).where(inArray(carts.userId, createdUserIds));
+      if (userCarts.length > 0) {
+        await db.delete(cartItems).where(inArray(cartItems.cartId, userCarts.map((c) => c.id)));
+      }
+      await db.delete(carts).where(inArray(carts.userId, createdUserIds));
+      await db.delete(apiTokens).where(inArray(apiTokens.userId, createdUserIds));
+      await db.delete(profiles).where(inArray(profiles.userId, createdUserIds));
+      await db.delete(users).where(inArray(users.id, createdUserIds));
+    }
+    await closeDb();
+  });
+
+  async function newUser(profile: { diet?: "veg" | "nonveg" | "jain"; budget?: number } = {}) {
+    const userId = await createUserWithProfile({
+      email: null,
+      passwordHash: null,
+      name: null,
+      isEval: true,
+      diet: profile.diet ?? "veg",
+      allergens: [],
+      city: "Bengaluru",
+      defaultBudget: profile.budget,
+    });
+    createdUserIds.push(userId);
+    return userId;
+  }
+
+  // A user with D0001 (₹343, R001) × quantity in the cart and a fresh preview.
+  async function previewedUser(quantity = 1, profile: Parameters<typeof newUser>[0] = {}) {
+    const userId = await newUser(profile);
+    await cart.addToCart(userId, { dish_id: "D0001", quantity });
+    const preview = await ordersService.previewOrder(userId);
+    return { userId, preview };
+  }
+
+  async function caught(run: () => Promise<unknown>) {
+    try {
+      await run();
+    } catch (error) {
+      if (error instanceof AppError) return error;
+      throw error;
+    }
+    throw new Error("expected an AppError");
+  }
+
+  async function orderCount(userId: string) {
+    return (await db.select().from(orders).where(eq(orders.userId, userId))).length;
+  }
+
+  // ---- preview_order ----
+
+  it("preview returns the §10 shape and stores a 10-minute confirmation", async () => {
+    const { userId, preview } = await previewedUser(1, { budget: 300 });
+    expect(preview.confirmation_id).toMatch(/^cf_[A-Za-z0-9_-]{22}$/);
+    expect(preview).toMatchObject({
+      restaurant: { id: "R001" },
+      items: [{ dish_id: "D0001", unit_price: 343, quantity: 1, line_total: 343 }],
+      total: 343,
+      eta_minutes: 43,
+      delivery_address: { label: "Bengaluru city centre", lat: 12.968, lng: 77.5871 },
+      warnings: ["OVER_PROFILE_BUDGET"], // 343 > budget 300: warn, don't block
+      requires_high_value_ack: false,
+    });
+    const minutesLeft = (new Date(preview.expires_at).getTime() - Date.now()) / 60_000;
+    expect(minutesLeft).toBeGreaterThan(9.5);
+    expect(minutesLeft).toBeLessThanOrEqual(10);
+    expect(await orderCount(userId)).toBe(0); // preview never places
+  });
+
+  it("preview of an empty cart is CART_EMPTY", async () => {
+    const userId = await newUser();
+    expect((await caught(() => ordersService.previewOrder(userId))).code).toBe("CART_EMPTY");
+  });
+
+  it("preview re-checks items against the CURRENT profile", async () => {
+    const userId = await newUser({ diet: "veg" });
+    await cart.addToCart(userId, { dish_id: "D0001" }); // veg, not jain-friendly
+    await updateProfile(userId, { diet: "jain" });
+    expect((await caught(() => ordersService.previewOrder(userId))).code).toBe("DIET_CONFLICT");
+  });
+
+  // ---- place_order: the confirmation id rules ----
+
+  it("place without a confirmation id fails and creates no order", async () => {
+    const { userId } = await previewedUser();
+    expect((await caught(() => ordersService.placeOrder(userId, {}))).code).toBe("CONFIRMATION_INVALID");
+    expect((await caught(() => ordersService.placeOrder(userId, { confirmation_id: "" }))).code).toBe(
+      "CONFIRMATION_INVALID",
+    );
+    expect(await orderCount(userId)).toBe(0);
+  });
+
+  it("a fake id and another user's id get the same CONFIRMATION_INVALID", async () => {
+    const a = await previewedUser();
+    const b = await previewedUser();
+    const fake = await caught(() => ordersService.placeOrder(a.userId, { confirmation_id: "cf_fake" }));
+    const stolen = await caught(() => ordersService.placeOrder(a.userId, { confirmation_id: b.preview.confirmation_id }));
+    expect(fake.code).toBe("CONFIRMATION_INVALID");
+    expect(stolen.code).toBe("CONFIRMATION_INVALID");
+    expect(stolen.message).toBe(fake.message); // no hint that the id exists
+    expect(await orderCount(a.userId)).toBe(0);
+    // B's id was not consumed by A's attempt.
+    await ordersService.placeOrder(b.userId, { confirmation_id: b.preview.confirmation_id });
+  });
+
+  it("an expired id is CONFIRMATION_EXPIRED", async () => {
+    const { userId, preview } = await previewedUser();
+    await db
+      .update(confirmations)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(confirmations.id, preview.confirmation_id));
+    expect((await caught(() => ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id }))).code).toBe(
+      "CONFIRMATION_EXPIRED",
+    );
+  });
+
+  it("a used id is CONFIRMATION_USED on replay", async () => {
+    const { userId, preview } = await previewedUser();
+    const placed = await ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id });
+    expect(placed).toMatchObject({ status: "PLACED", total: 343, eta_minutes: 43 });
+    expect(placed.order_id).toMatch(/^ord_/);
+
+    // Same cart again, same id: refused.
+    await cart.addToCart(userId, { dish_id: "D0001" });
+    expect((await caught(() => ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id }))).code).toBe(
+      "CONFIRMATION_USED",
+    );
+    expect(await orderCount(userId)).toBe(1);
+  });
+
+  it("changing the cart after preview is CART_CHANGED", async () => {
+    const { userId, preview } = await previewedUser();
+    await cart.updateCartItem(userId, { dish_id: "D0001", quantity: 2 });
+    expect((await caught(() => ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id }))).code).toBe(
+      "CART_CHANGED",
+    );
+  });
+
+  it("changing the delivery address after preview is CART_CHANGED", async () => {
+    const { userId, preview } = await previewedUser();
+    await updateProfile(userId, { address: { label: "Office", lat: 12.97, lng: 77.6 } });
+    expect((await caught(() => ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id }))).code).toBe(
+      "CART_CHANGED",
+    );
+  });
+
+  it("restaurant closed between preview and place → RESTAURANT_CLOSED", async () => {
+    // R003 is used only by this test. Files run one at a time (vitest.config.ts), so no other
+    // test sees it closed; `finally` reopens it (pnpm db:seed also restores it).
+    const userId = await newUser({ diet: "nonveg" });
+    const [r003Dish] = await db.select().from(schema.dishes).where(eq(schema.dishes.restaurantId, "R003")).limit(1);
+    await cart.addToCart(userId, { dish_id: r003Dish.id });
+    const preview = await ordersService.previewOrder(userId);
+    try {
+      await db.update(restaurants).set({ isOpen: false }).where(eq(restaurants.id, "R003"));
+      expect((await caught(() => ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id }))).code).toBe(
+        "RESTAURANT_CLOSED",
+      );
+    } finally {
+      await db.update(restaurants).set({ isOpen: true }).where(eq(restaurants.id, "R003"));
+    }
+    expect(await orderCount(userId)).toBe(0);
+  });
+
+  it("over ₹2,000: fails without high_value_ack, then succeeds with it (same id)", async () => {
+    const { userId, preview } = await previewedUser(6); // 6 × 343 = 2058
+    expect(preview.total).toBe(2058);
+    expect(preview.requires_high_value_ack).toBe(true);
+
+    const refused = await caught(() => ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id }));
+    expect(refused.code).toBe("HIGH_VALUE_ACK_REQUIRED");
+    expect(await orderCount(userId)).toBe(0);
+
+    const placed = await ordersService.placeOrder(userId, {
+      confirmation_id: preview.confirmation_id,
+      high_value_ack: true,
+    });
+    expect(placed.total).toBe(2058);
+  });
+
+  it("two simultaneous place_order calls with one id → exactly one order", async () => {
+    const { userId, preview } = await previewedUser();
+    const attempts = await Promise.allSettled([
+      ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id }),
+      ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id }),
+    ]);
+
+    const fulfilled = attempts.filter((a) => a.status === "fulfilled");
+    const rejected = attempts.filter((a): a is PromiseRejectedResult => a.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    // The loser either saw the claim already made, or saw the cart already consumed.
+    expect(["CONFIRMATION_USED", "CART_CHANGED"]).toContain((rejected[0].reason as InstanceType<typeof AppError>).code);
+
+    const byConfirmation = await db.select().from(orders).where(eq(orders.confirmationId, preview.confirmation_id));
+    expect(byConfirmation).toHaveLength(1);
+    expect(await orderCount(userId)).toBe(1);
+  });
+
+  it("placing clears the cart and uses the profile address", async () => {
+    const { userId, preview } = await previewedUser();
+    const placed = await ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id });
+    expect((await cart.viewCart(userId)).items).toEqual([]);
+    const [order] = await db.select().from(orders).where(eq(orders.id, placed.order_id));
+    expect(order).toMatchObject({ addressLabel: "Bengaluru city centre", lat: 12.968, lng: 77.5871 });
+  });
+
+  // ---- track and cancel ----
+
+  // Moves an order's placed_at into the past by `simMinutes` simulated minutes.
+  async function ageOrder(orderId: string, simMinutes: number) {
+    const placedAt = new Date(Date.now() - (simMinutes * 60_000) / SIM_SPEED);
+    await db.update(orders).set({ placedAt }).where(eq(orders.id, orderId));
+    await db.update(orderEvents).set({ at: placedAt }).where(eq(orderEvents.orderId, orderId));
+  }
+
+  async function placedOrder() {
+    const { userId, preview } = await previewedUser();
+    const placed = await ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id });
+    return { userId, orderId: placed.order_id };
+  }
+
+  it("cancel works while PLACED, and the order then stays CANCELLED", async () => {
+    const { userId, orderId } = await placedOrder();
+    expect(await ordersService.cancelOrder(userId, { order_id: orderId })).toEqual({ order_id: orderId, status: "CANCELLED" });
+    await ageOrder(orderId, 1000); // long past delivery time
+    const tracked = await ordersService.trackOrder(userId, { order_id: orderId });
+    expect(tracked.status).toBe("CANCELLED");
+    expect(tracked.minutes_remaining).toBe(0);
+  });
+
+  it("cancel after PREPARING fails with ORDER_NOT_CANCELLABLE", async () => {
+    const { userId, orderId } = await placedOrder();
+    await ageOrder(orderId, 3); // PREPARING starts at 2 sim minutes; D0001 prep is 10
+    const error = await caught(() => ordersService.cancelOrder(userId, { order_id: orderId }));
+    expect(error.code).toBe("ORDER_NOT_CANCELLABLE");
+    expect(error.details).toEqual({ status: "PREPARING" });
+  });
+
+  it("track derives the status from time and persists events once (idempotent)", async () => {
+    const { userId, orderId } = await placedOrder();
+    await ageOrder(orderId, 1000);
+
+    const first = await ordersService.trackOrder(userId); // default: latest order
+    const second = await ordersService.trackOrder(userId, { order_id: orderId });
+    expect(first.order_id).toBe(orderId);
+    expect(first.status).toBe("DELIVERED");
+    expect(second.timeline.map((e) => e.status)).toEqual(["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]);
+
+    const events = await db.select().from(orderEvents).where(eq(orderEvents.orderId, orderId));
+    expect(events).toHaveLength(5);
+    const [stored] = await db.select().from(orders).where(eq(orders.id, orderId));
+    expect(stored.status).toBe("DELIVERED");
+  });
+
+  it("user B cannot track or cancel user A's order (NOT_FOUND)", async () => {
+    const a = await placedOrder();
+    const b = await newUser();
+    expect((await caught(() => ordersService.trackOrder(b, { order_id: a.orderId }))).code).toBe("NOT_FOUND");
+    expect((await caught(() => ordersService.cancelOrder(b, { order_id: a.orderId }))).code).toBe("NOT_FOUND");
+    expect((await ordersService.listOrders(b)).orders).toEqual([]);
+    expect((await ordersService.listOrders(a.userId)).orders.map((o) => o.order_id)).toEqual([a.orderId]);
+  });
+
+  // ---- REST routes ----
+
+  it("REST: preview then place, and place without an id is a 400", async () => {
+    const userId = await newUser();
+    await cart.addToCart(userId, { dish_id: "D0001" });
+    const response = NextResponse.json({});
+    await setSessionCookie(response, userId);
+    const cookie = `tg_session=${response.cookies.get("tg_session")!.value}`;
+    const post = (path: string, body?: unknown) =>
+      new NextRequest(`http://localhost:3000${path}`, {
+        method: "POST",
+        headers: { Cookie: cookie, "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+
+    const noId = await placeRoute.POST(post("/api/orders/place", {}));
+    expect(noId.status).toBe(400);
+    expect((await noId.json()).error.code).toBe("CONFIRMATION_INVALID");
+
+    const preview = await (await previewRoute.POST(post("/api/orders/preview"))).json();
+    const placed = await placeRoute.POST(post("/api/orders/place", { confirmation_id: preview.confirmation_id }));
+    expect(placed.status).toBe(201);
+    expect((await placed.json()).status).toBe("PLACED");
+  });
+});
