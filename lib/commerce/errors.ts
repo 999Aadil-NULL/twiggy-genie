@@ -1,0 +1,87 @@
+// One error shape for every tool and route (MASTER_GUIDE §6.6):
+// { error: { code, message, details?, hint? } }
+import { NextResponse } from "next/server";
+import type { z } from "zod";
+
+export type ErrorCode =
+  | "UNAUTHORIZED"
+  | "NOT_FOUND"
+  | "RESTAURANT_NOT_FOUND"
+  | "DISH_NOT_FOUND"
+  | "RESTAURANT_CLOSED"
+  | "DIET_CONFLICT"
+  | "ALLERGEN_CONFLICT"
+  | "CART_EMPTY"
+  | "CART_RESTAURANT_MISMATCH"
+  | "QUANTITY_INVALID"
+  | "CONFIRMATION_INVALID"
+  | "CONFIRMATION_EXPIRED"
+  | "CONFIRMATION_USED"
+  | "CART_CHANGED"
+  | "HIGH_VALUE_ACK_REQUIRED"
+  | "ORDER_NOT_CANCELLABLE"
+  | "VALIDATION_ERROR"
+  | "RATE_LIMITED";
+
+export class AppError extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+    readonly status: number,
+    readonly details?: Record<string, unknown>,
+    readonly hint?: string,
+  ) {
+    super(message);
+  }
+}
+
+export function validationError(message: string, details?: Record<string, unknown>) {
+  return new AppError("VALIDATION_ERROR", message, 400, details);
+}
+
+// Turns a failed zod parse into our VALIDATION_ERROR, naming the first bad field.
+export function fromZodError(error: z.ZodError): AppError {
+  const issue = error.issues[0];
+  const field = issue.path.join(".") || "body";
+  return validationError(`${field}: ${issue.message}`, {
+    issues: error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+  });
+}
+
+export function errorResponse(error: AppError): NextResponse {
+  return NextResponse.json(
+    {
+      error: {
+        code: error.code,
+        message: error.message,
+        ...(error.details ? { details: error.details } : {}),
+        ...(error.hint ? { hint: error.hint } : {}),
+      },
+    },
+    { status: error.status },
+  );
+}
+
+// Route wrapper: known AppErrors become their JSON shape; anything else is a 500
+// that does not leak internals.
+export async function handleRoute(run: () => Promise<NextResponse>): Promise<NextResponse> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof AppError) return errorResponse(error);
+    console.error(error);
+    return NextResponse.json(
+      { error: { code: "INTERNAL_ERROR", message: "Something went wrong." } },
+      { status: 500 },
+    );
+  }
+}
+
+// Reads a JSON body; a missing or malformed body is a VALIDATION_ERROR, not a 500.
+export async function readJsonBody(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch {
+    throw validationError("Request body must be valid JSON.");
+  }
+}
