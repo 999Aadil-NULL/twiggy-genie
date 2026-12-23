@@ -15,19 +15,28 @@ import type { Dish, Restaurant } from "./search";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-// ---- Input schemas (shared with the MCP tools in M4) ----
+// ---- Input schemas (shared with the MCP tools in M4; .describe() text is what clients see) ----
 
-export const addToCartArgsSchema = z.object({
-  dish_id: dishIdSchema,
-  quantity: z.number().default(1), // range checked below → QUANTITY_INVALID
-  extra_allergens: z.array(z.string()).optional(),
-  replace_cart: z.boolean().default(false),
-});
+export const ADD_TO_CART_DESCRIPTION =
+  "Adds a dish to the cart. If the dish is already in the cart, this INCREMENTS its quantity " +
+  "(e.g. 2 in cart + quantity 1 = 3). To set an exact quantity, use update_cart_item instead.";
 
-export const updateCartItemArgsSchema = z.object({
-  dish_id: dishIdSchema,
-  quantity: z.number(),
-});
+export const addToCartArgsSchema = z
+  .object({
+    dish_id: dishIdSchema,
+    // range checked below → QUANTITY_INVALID
+    quantity: z.number().default(1).describe("How many to ADD to any quantity already in the cart (total 1–20)."),
+    extra_allergens: z.array(z.string()).optional(),
+    replace_cart: z.boolean().default(false),
+  })
+  .describe(ADD_TO_CART_DESCRIPTION);
+
+export const updateCartItemArgsSchema = z
+  .object({
+    dish_id: dishIdSchema,
+    quantity: z.number().describe("The exact new quantity (1–20), replacing the current one."),
+  })
+  .describe("Sets the exact quantity of a dish already in the cart.");
 
 export const removeFromCartArgsSchema = z.object({ dish_id: dishIdSchema });
 
