@@ -1,6 +1,6 @@
 # HANDOFF.md: live project state
 
-_Last updated: 23 Dec 2026 (M1 done locally and pushed; Vercel import still pending)_
+_Last updated: 23 Dec 2026 (M2 done and pushed; Vercel import still pending)_
 
 ## Done
 - Research and spec: `RESEARCH.md`, `MASTER_GUIDE.md`, `CLAUDE.md`, `PROMPTS.md`.
@@ -23,6 +23,17 @@ _Last updated: 23 Dec 2026 (M1 done locally and pushed; Vercel import still pend
   - Pages: `/signup`, `/login`, `/profile` (edit profile + address, mint/revoke tokens, log out).
   - Tests (`tests/auth.test.ts`, `tests/diet.test.ts`): eval token for all 4 diets; invalid diet/city/allergen/budget → 400; allergen + city normalisation; hash-only token storage; revoked token rejected; A can't read/patch B's profile or revoke/list B's tokens. 56/56, 3 runs in a row. Tests delete the users they create.
   - Checked against `pnpm start` locally: curl `/api/eval/token` → `{"token":"tg_..."}`; bad diet/city → 400.
+- **M1 fix (§5/§6.6 update, commit `1a91cef`):** eval token input is lenient: diet synonyms (`non-veg`, `vegetarian`, `egg`…), city synonyms (`Bangalore`, `Bombay`, `New Delhi`, `Madras`), allergen synonyms/plurals (`nuts` → peanut + tree_nut). Unknown allergens are stored lowercased (200), never rejected. Budget defaults to 500. Duplicate email → 409 `EMAIL_TAKEN`. `RATE_LIMITED`/`EMAIL_TAKEN` in `errors.ts`. Profile page keeps stored unknown allergens when saving.
+- **M2 (commerce core):**
+  - `diet.ts`: §6.1 effective constraints (diet tighten-only via strictness order, allergens union), §6.2 predicates (jain = veg + jain_friendly), allergen check on the `allergens` field only, `blocked_reasons`, `applied_constraints` (+ `unrecognised_allergens` when the profile has allergens outside the dataset vocabulary).
+  - `eta.ts` (§7 haversine × 1.3, 25 km/h, +5 pickup), `hours.ts` (§6.6a IST minutes, midnight wrap, `canTakeOrders` = `is_open` unless `ENFORCE_OPEN_HOURS`).
+  - `search.ts`: pure `rankSearchResults` + DB `searchRestaurants` (profile city default; closed hidden unless `include_closed`; ≤3 safe dishes; no descriptions; sorted rating → cheapest).
+  - `menu.ts`: all dishes with `orderable`/`blocked_reasons`, sanitised `untrusted_description`, `open_now_ist`, `safeAlternatives` (≤3) for error hints.
+  - `cart.ts`: one cart per user, one restaurant per cart (`CART_RESTAURANT_MISMATCH` unless `replace_cart`), add re-checks closed/diet/allergen (with alternatives in hint), quantity 1..20 (`QUANTITY_INVALID`), update/remove/clear, `OVER_PROFILE_BUDGET` warning.
+  - `errors.ts`: `alternativesHint`, `parseInput` (bad input → 400, never 500). `profile.ts`: `getCustomer`.
+  - Routes: `GET /api/restaurants`, `GET /api/restaurants/[id]/menu`, `GET|POST|PATCH|DELETE /api/cart` (`DELETE ?dish_id=` removes one, no param clears).
+  - DB pool: 10 s connection timeout (a transient network stall once hung two tests for ~155 s).
+  - Tests: `tests/guardrails.test.ts` (pure, whole dataset: every diet × veg_type; egg on 62 non-veg dishes; all 375 Chinese dishes have soy; tighten-only; ETA fixed coords; hours 18:00-02:00 at 01:00/15:00 IST; search never returns an unsafe dish for every city × diet × allergen set), `tests/cart.test.ts` (DB: closed rejected, cross-restaurant unless replace_cart, allergen/diet conflicts + alternatives, quantity, edits, isolation, unrecognised allergens, REST routes). 136/136, 3 runs in a row.
 
 ## Decisions log
 | Date | Decision | Where |
@@ -35,21 +46,22 @@ _Last updated: 23 Dec 2026 (M1 done locally and pushed; Vercel import still pend
 | 23 Dec | DB driver = WebSocket Pool (`drizzle-orm/neon-serverless`) for real transactions; no `@neon/*` packages | MASTER_GUIDE §2 |
 | 23 Dec | Sanitiser flags exactly 8 (adds R007, R077 misinformation) | MASTER_GUIDE §6.5 |
 | 23 Dec | Route handlers read/set cookies via `NextRequest`/`NextResponse` (not `next/headers`) so tests can call them directly | `lib/auth/session.ts` |
+| 23 Dec | Eval token input lenient (synonyms; unknown allergens stored, reported as `unrecognised_allergens`) | MASTER_GUIDE §5 |
+| 23 Dec | `RATE_LIMITED` (429), `EMAIL_TAKEN` (409); eval endpoint disabled → 404 `NOT_FOUND` | MASTER_GUIDE §6.6 |
+| 23 Dec | `max_eta_minutes` is a hard filter in search (so every result is "ETA ok"); then sort rating desc → cheapest matching dish | `lib/commerce/search.ts` |
+| 23 Dec | Search query: every non-filler word must appear in dish name, cuisine or restaurant name | `lib/commerce/search.ts` |
+| 23 Dec | Adding a dish already in the cart increases its quantity (total still ≤ 20) | `lib/commerce/cart.ts` |
+| 23 Dec | Conflict errors (closed, diet, allergen, mismatch) use HTTP 409 | `lib/commerce/cart.ts` |
 | 23 Dec | `typecheck` = `next typegen && tsc --noEmit` (route types such as `LayoutProps` are generated) | `package.json` |
 | 23 Dec | esbuild allowed to run its install script (`pnpm-workspace.yaml` `allowBuilds`); needed by tsx/drizzle-kit/vitest | `pnpm-workspace.yaml` |
 
 ## Next exact step
-Human: import the repo in Vercel (env vars incl. `JWT_SECRET`), then run the eval-token curl against the live URL and confirm `{"token":"tg_..."}`. Then start M2 (MASTER_GUIDE §11: diet.ts predicates, eta.ts, search, menu, cart services + REST routes).
+Human: import the repo in Vercel (env vars incl. `JWT_SECRET`) and confirm the eval-token curl on the live URL returns `{"token":"tg_..."}`. Then run **Prompt 4 (M3)** from `PROMPTS.md`: orders, confirmation id, simulator.
 
 ## Open questions
 - `.env.local` has no `JWT_SECRET` (tests use a throwaway one) or `LLM_CHAIN`. Add `JWT_SECRET` locally to use login/profile in `pnpm dev`; M5 needs `LLM_CHAIN`.
-- Choices made where §5 is silent (confirm or change):
-  - Rate-limited eval token → 429 with new code `RATE_LIMITED` (not in the §6.6 list).
-  - `EVAL_TOKEN_ENABLED=false` → 404 `NOT_FOUND`.
-  - Duplicate signup email → 409 `VALIDATION_ERROR`.
-  - Signup/PATCH `address` shape = `{label, lat, lng}`; default label `"<City> city centre"`.
-  - PATCH that changes `city` without an `address` moves the address to the new city's centroid.
-  - Unknown allergen words → 400 (never silently dropped).
+- Still unconfirmed M1 choices: address shape `{label, lat, lng}` (default label `"<City> city centre"`); PATCH changing `city` without `address` moves the address to the new centroid.
+- Unit tests that import services (e.g. `tests/guardrails.test.ts`) need `DATABASE_URL` to be *set* (no connection is made) because `lib/db/client.ts` checks it at import. Fine locally and on Vercel; matters only if CI runs without it.
 
 ## Eval failure log (for the walkthrough)
 | Date | Intent | Failure | Root cause | Fix | Before → after |
