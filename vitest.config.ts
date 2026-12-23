@@ -17,5 +17,8 @@ export default defineConfig({
     environment: "node",
     // DB tests make many round trips to Neon (Singapore); 5 s default is too tight.
     testTimeout: 30_000,
+    // Test files share one real database; tests/orders.test.ts briefly closes R003, which
+    // tests/seed.test.ts would see if files ran in parallel. Run them one at a time.
+    fileParallelism: false,
   },
 });
