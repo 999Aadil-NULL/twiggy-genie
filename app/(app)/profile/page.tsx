@@ -99,7 +99,8 @@ export default function ProfilePage() {
         <fieldset className="text-sm">
           <legend className="mb-1">Allergies</legend>
           <div className="flex flex-wrap gap-3">
-            {ALLERGENS.map((allergen) => (
+            {/* Also list stored allergens outside the dataset (e.g. "sesame") so saving never drops them. */}
+            {[...new Set([...ALLERGENS, ...profile.allergens])].map((allergen) => (
               <label key={allergen} className="flex items-center gap-1">
                 <input
                   type="checkbox"

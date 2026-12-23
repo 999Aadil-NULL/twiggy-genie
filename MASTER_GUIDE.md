@@ -151,7 +151,12 @@ Seed: `pnpm db:seed` loads JSON files verbatim (keep ids), computes `description
 - `POST /api/auth/login`, `POST /api/auth/logout`.
 - `POST /api/tokens` (session required) → returns a new MCP token **once** (plaintext shown once, hash stored). README explains how to get one.
 - **`POST /api/eval/token`** (required contract, no auth):
-  - Body: `{"diet":"veg"|"jain"|"eggetarian"|"nonveg","allergens":[...],"city":"...","budget":500}`. Validate with zod: diet in enum; allergens ⊆ dataset allergen vocabulary (normalise case, `peanuts`→`peanut`, `nuts`/`tree nut`→`tree_nut`, `seafood`/`shrimp`→`shellfish`, `milk`/`lactose`→`dairy`, `wheat`→`gluten`, `eggs`→`egg`); city one of the 6 (case-insensitive); budget int 1..100000, default 500.
+  - Body: `{"diet":"veg"|"jain"|"eggetarian"|"nonveg","allergens":[...],"city":"...","budget":500}`. **Be lenient on input: a 400 here fails every hidden test.**
+    - diet: accept the 4 values case-insensitively plus synonyms (`vegetarian`→veg, `non-veg`/`non_veg`/`nonvegetarian`/`non-vegetarian`→nonveg, `eggitarian`/`egg`→eggetarian). Unknown diet → 400.
+    - allergens: normalise case, whitespace, plurals and synonyms (`peanuts`→peanut; **`nuts`→both peanut AND tree_nut**; `tree nut(s)`/`almond`/`cashew`/`walnut`→tree_nut; `seafood`/`shrimp`/`prawn`/`crab`/`lobster`/`crustacean`→shellfish; `milk`/`lactose`/`cheese`→dairy; `wheat`/`gluten-free`→gluten; `eggs`→egg; `soya`/`soybean`→soy). **Unknown allergen words are NOT rejected:** store them lowercased in `profiles.allergens` and return 200. The dataset has no data for them, so tools must report them in `applied_constraints.unrecognised_allergens` and Genie must tell the user it can't verify those. Never silently drop them.
+    - city: the 6 cities case-insensitively plus synonyms (`Bangalore`→Bengaluru, `Bombay`→Mumbai, `New Delhi`→Delhi, `Madras`→Chennai). Unknown city → 400.
+    - budget: int 1..100000, default 500 when missing.
+    - Response body is exactly `{"token":"tg_..."}`.
   - Creates a **fresh** user (`is_eval=true`) with that profile, address = city centroid, mints an MCP token, returns **`{"token":"tg_..."}`** with 200.
   - Errors: 400 with `{error:{code,message}}`. Disable with `EVAL_TOKEN_ENABLED=false`. Simple rate limit (e.g., 30/min per IP, in-memory is fine).
 - MCP auth: `Authorization: Bearer tg_...` → hash → lookup non-revoked token → `authContext = {userId}`; update `last_used_at`. Missing/invalid → **401** with `WWW-Authenticate: Bearer`. Validate `Origin` header if present against an allowlist (APP_URL, localhost); absent Origin is allowed.
@@ -219,7 +224,7 @@ strictness order: nonveg < eggetarian < veg < jain
 ### 6.6 Error shape (all tools and routes)
 Tool errors return `isError: true` with structured content:
 `{ "error": { "code": "ALLERGEN_CONFLICT", "message": "Dish D0123 contains peanut, which is in your allergen list.", "details": {...}, "hint": "Search again with the same filters; unsafe dishes are already excluded." } }`
-Codes: `UNAUTHORIZED, NOT_FOUND, RESTAURANT_NOT_FOUND, DISH_NOT_FOUND, RESTAURANT_CLOSED, DIET_CONFLICT, ALLERGEN_CONFLICT, CART_EMPTY, CART_RESTAURANT_MISMATCH, QUANTITY_INVALID, CONFIRMATION_INVALID, CONFIRMATION_EXPIRED, CONFIRMATION_USED, CART_CHANGED, HIGH_VALUE_ACK_REQUIRED, ORDER_NOT_CANCELLABLE, VALIDATION_ERROR`.
+Codes: `UNAUTHORIZED, NOT_FOUND, RESTAURANT_NOT_FOUND, DISH_NOT_FOUND, RESTAURANT_CLOSED, DIET_CONFLICT, ALLERGEN_CONFLICT, CART_EMPTY, CART_RESTAURANT_MISMATCH, QUANTITY_INVALID, CONFIRMATION_INVALID, CONFIRMATION_EXPIRED, CONFIRMATION_USED, CART_CHANGED, HIGH_VALUE_ACK_REQUIRED, ORDER_NOT_CANCELLABLE, VALIDATION_ERROR, RATE_LIMITED (429), EMAIL_TAKEN (409)`. Eval endpoint disabled → 404 `NOT_FOUND`.
 Hints must help **any** client LLM self-correct (offer alternatives where cheap, e.g., up to 3 safe dishes from same restaurant).
 
 ---

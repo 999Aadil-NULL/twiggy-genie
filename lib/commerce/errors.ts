@@ -21,7 +21,8 @@ export type ErrorCode =
   | "HIGH_VALUE_ACK_REQUIRED"
   | "ORDER_NOT_CANCELLABLE"
   | "VALIDATION_ERROR"
-  | "RATE_LIMITED";
+  | "RATE_LIMITED" // 429
+  | "EMAIL_TAKEN"; // 409
 
 export class AppError extends Error {
   constructor(

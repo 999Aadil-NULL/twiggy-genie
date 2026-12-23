@@ -52,6 +52,20 @@ export const CITY_CENTROIDS = {
 export type City = keyof typeof CITY_CENTROIDS;
 export const CITIES = Object.keys(CITY_CENTROIDS) as City[];
 
+// Old and alternative city names a user or test may send (§5).
+const CITY_SYNONYMS: Record<string, City> = {
+  bangalore: "Bengaluru",
+  bombay: "Mumbai",
+  "new delhi": "Delhi",
+  madras: "Chennai",
+};
+
+// Returns the dataset spelling of a city (case-insensitive), or null if we don't deliver there.
+export function normaliseCity(raw: string): City | null {
+  const key = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  return CITIES.find((c) => c.toLowerCase() === key) ?? CITY_SYNONYMS[key] ?? null;
+}
+
 // ---- Eval token endpoint (§5) ----
 // Set EVAL_TOKEN_ENABLED=false to switch POST /api/eval/token off.
 export const EVAL_TOKEN_ENABLED = readBooleanEnv("EVAL_TOKEN_ENABLED", true);
