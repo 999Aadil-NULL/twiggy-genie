@@ -76,6 +76,36 @@ export async function getProfile(userId: string): Promise<ProfileView> {
   };
 }
 
+// ---- The profile facts every guardrail needs ----
+
+export type Customer = {
+  diet: Diet;
+  allergens: string[];
+  city: City;
+  address: Address;
+  defaultBudget: number;
+};
+
+export async function getCustomer(userId: string): Promise<Customer> {
+  const [profile] = await db.select().from(profiles).where(eq(profiles.userId, userId));
+  if (!profile) throw new AppError("NOT_FOUND", "Profile not found.", 404);
+
+  const city = normaliseCity(profile.city) ?? "Bengaluru";
+  // Profiles always get an address at creation; the centroid is only a safety net.
+  const address =
+    profile.lat != null && profile.lng != null
+      ? { label: profile.addressLabel ?? `${city} address`, lat: profile.lat, lng: profile.lng }
+      : cityCentroidAddress(city);
+
+  return {
+    diet: profile.diet,
+    allergens: profile.allergens,
+    city,
+    address,
+    defaultBudget: profile.defaultBudget,
+  };
+}
+
 // ---- Creating users ----
 
 type NewUserInput = {
