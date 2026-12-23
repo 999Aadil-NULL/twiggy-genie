@@ -14,6 +14,8 @@ export function GET(request: NextRequest) {
 }
 
 // POST /api/cart {dish_id, quantity?, extra_allergens?, replace_cart?}
+// INCREMENTS: if the dish is already in the cart, `quantity` is added to it.
+// Use PATCH to set an exact quantity.
 export function POST(request: NextRequest) {
   return handleRoute(async () => {
     const { userId } = await requireSession(request);
@@ -21,7 +23,7 @@ export function POST(request: NextRequest) {
   });
 }
 
-// PATCH /api/cart {dish_id, quantity}
+// PATCH /api/cart {dish_id, quantity} — sets the exact quantity of a dish already in the cart.
 export function PATCH(request: NextRequest) {
   return handleRoute(async () => {
     const { userId } = await requireSession(request);
