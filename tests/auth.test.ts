@@ -92,25 +92,54 @@ describe.skipIf(!process.env.DATABASE_URL)("auth and eval token (M1)", async () 
     },
   );
 
-  it("normalises allergens and city case, and stores the budget", async () => {
-    const { status, json } = await requestEvalToken({
-      diet: "veg",
-      allergens: ["Peanuts", "milk", "tree nut", "shrimp", "wheat", "eggs"],
-      city: "mUmBaI",
-      budget: 300,
-    });
+  async function evalProfile(body: unknown) {
+    const { status, json } = await requestEvalToken(body);
     expect(status).toBe(200);
+    expect(Object.keys(json)).toEqual(["token"]); // response is exactly {"token": ...}
     const userId = (await resolveToken(json.token))!;
     const [profile] = await db.select().from(profiles).where(eq(profiles.userId, userId));
-    expect(profile.allergens).toEqual(["dairy", "egg", "gluten", "peanut", "shellfish", "tree_nut"]);
-    expect(profile.city).toBe("Mumbai");
+    return profile;
+  }
+
+  it('normalises "Peanuts " → peanut', async () => {
+    const profile = await evalProfile({ diet: "veg", allergens: ["Peanuts "], city: "Pune" });
+    expect(profile.allergens).toEqual(["peanut"]);
+  });
+
+  it('normalises "nuts" → peanut AND tree_nut', async () => {
+    const profile = await evalProfile({ diet: "veg", allergens: ["nuts"], city: "Pune" });
+    expect(profile.allergens).toEqual(["peanut", "tree_nut"]);
+  });
+
+  it('accepts and stores an unknown allergen ("sesame") with 200', async () => {
+    const profile = await evalProfile({ diet: "veg", allergens: ["Sesame", "milk"], city: "Pune" });
+    expect(profile.allergens).toEqual(["dairy", "sesame"]);
+  });
+
+  it('accepts city "Bangalore" → Bengaluru (with its centroid)', async () => {
+    const profile = await evalProfile({ diet: "veg", allergens: [], city: "Bangalore" });
+    expect(profile).toMatchObject({ city: "Bengaluru", lat: 12.968, lng: 77.5871 });
+  });
+
+  it('accepts diet "non-veg" → nonveg', async () => {
+    const profile = await evalProfile({ diet: "non-veg", allergens: [], city: "Pune" });
+    expect(profile.diet).toBe("nonveg");
+  });
+
+  it("defaults a missing budget (and missing allergens) to 500 / []", async () => {
+    const profile = await evalProfile({ diet: "veg", city: "Pune" });
+    expect(profile.defaultBudget).toBe(500);
+    expect(profile.allergens).toEqual([]);
+  });
+
+  it("stores an explicit budget", async () => {
+    const profile = await evalProfile({ diet: "veg", city: "Pune", budget: 300 });
     expect(profile.defaultBudget).toBe(300);
   });
 
   it.each([
     [{ diet: "vegan", allergens: [], city: "Pune" }, "diet"],
     [{ diet: "veg", allergens: [], city: "Kolkata" }, "city"],
-    [{ diet: "veg", allergens: ["kiwi"], city: "Pune" }, "allergens"],
     [{ diet: "veg", allergens: [], city: "Pune", budget: 0 }, "budget"],
     [{ allergens: [], city: "Pune" }, "diet"],
   ])("rejects %j with 400 VALIDATION_ERROR naming %s", async (body, field) => {
@@ -125,6 +154,22 @@ describe.skipIf(!process.env.DATABASE_URL)("auth and eval token (M1)", async () 
     const response = await evalTokenRoute.POST(request);
     expect(response.status).toBe(400);
     expect((await response.json()).error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("rejects a second signup with the same email: 409 EMAIL_TAKEN", async () => {
+    const email = uniqueEmail("dup");
+    await signup(email);
+    const again = await signupRoute.POST(
+      jsonRequest("/api/auth/signup", "POST", {
+        email: email.toUpperCase(), // emails are compared lowercased
+        password: "another password",
+        name: "Dup",
+        city: "Pune",
+        diet: "veg",
+      }),
+    );
+    expect(again.status).toBe(409);
+    expect((await again.json()).error.code).toBe("EMAIL_TAKEN");
   });
 
   // ---- MCP token storage ----

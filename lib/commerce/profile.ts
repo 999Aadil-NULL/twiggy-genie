@@ -2,17 +2,16 @@
 // Every read and write takes the userId from the auth context, never from input.
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { CITIES, CITY_CENTROIDS, DEFAULT_PROFILE_BUDGET_INR, type City } from "../config";
+import { CITIES, CITY_CENTROIDS, DEFAULT_PROFILE_BUDGET_INR, normaliseCity, type City } from "../config";
 import { db } from "../db/client";
 import { profiles, users } from "../db/schema";
-import { DIETS, normaliseAllergens, type Allergen, type Diet } from "./diet";
+import { DIETS, normaliseAllergens, normaliseDiet, type Diet } from "./diet";
 import { AppError, validationError } from "./errors";
 
-// ---- Shared input schemas ----
+// ---- Shared input schemas (lenient: MASTER_GUIDE §5) ----
 
-// City names are matched case-insensitively and stored in the dataset's spelling.
 export const citySchema = z.string().transform((raw, ctx) => {
-  const city = CITIES.find((c) => c.toLowerCase() === raw.trim().toLowerCase());
+  const city = normaliseCity(raw);
   if (!city) {
     ctx.addIssue({ code: "custom", message: `must be one of ${CITIES.join(", ")}` });
     return z.NEVER;
@@ -20,18 +19,18 @@ export const citySchema = z.string().transform((raw, ctx) => {
   return city;
 });
 
-// Allergens are normalised to the dataset vocabulary; unknown words are rejected
-// (dropping an allergy silently would be unsafe).
-export const allergensSchema = z.array(z.string()).transform((rawList, ctx) => {
-  const { allergens, unknown } = normaliseAllergens(rawList);
-  if (unknown.length > 0) {
-    ctx.addIssue({ code: "custom", message: `unknown allergen(s): ${unknown.join(", ")}` });
+// Diet synonyms ("vegetarian", "non-veg", ...) map to the 4 diets; anything else is a 400.
+export const dietSchema = z.string().transform((raw, ctx) => {
+  const diet = normaliseDiet(raw);
+  if (!diet) {
+    ctx.addIssue({ code: "custom", message: `must be one of ${DIETS.join(", ")}` });
     return z.NEVER;
   }
-  return allergens;
+  return diet;
 });
 
-export const dietSchema = z.enum(DIETS);
+// Never rejects: known wordings become dataset allergens, unknown ones are stored lowercased.
+export const allergensSchema = z.array(z.string()).transform(normaliseAllergens);
 
 export const addressSchema = z.object({
   label: z.string().trim().min(1).max(200),
@@ -85,7 +84,7 @@ type NewUserInput = {
   name: string | null;
   isEval: boolean;
   diet: Diet;
-  allergens: Allergen[];
+  allergens: string[];
   city: City;
   address?: Address;
   defaultBudget?: number;
