@@ -5,17 +5,35 @@ import { Pool } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import * as schema from "./schema";
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL is not set (see .env.example).");
+function connect() {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    throw new Error("DATABASE_URL is not set (see .env.example).");
+  }
+  // Node 22+ provides a global WebSocket, so no extra package is needed.
+  const pool = new Pool({
+    connectionString: databaseUrl,
+    // Fail fast instead of hanging a request when the network stalls while connecting.
+    connectionTimeoutMillis: 10_000,
+  });
+  return { pool, db: drizzle({ client: pool, schema }) };
 }
 
-// Module singleton: one pool per server instance, reused across requests.
-// Node 22+ provides a global WebSocket, so no extra package is needed.
-export const pool = new Pool({
-  connectionString: databaseUrl,
-  // Fail fast instead of hanging a request when the network stalls while connecting.
-  connectionTimeoutMillis: 10_000,
-});
+// Created on first use, not at import: code that never queries (unit tests, the
+// build) needs no DATABASE_URL. One pool per server instance, reused across requests.
+let connection: ReturnType<typeof connect> | null = null;
 
-export const db = drizzle({ client: pool, schema });
+export function getDb() {
+  connection ??= connect();
+  return connection.db;
+}
+
+export type Db = ReturnType<typeof getDb>;
+
+// Closes the pool so scripts and test files can exit.
+export async function closeDb(): Promise<void> {
+  if (connection) {
+    await connection.pool.end();
+    connection = null;
+  }
+}

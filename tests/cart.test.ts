@@ -1,11 +1,16 @@
 // M2 cart, search and menu tests against the real database, via the services and
 // the REST routes. Every user created here is deleted afterwards.
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 
 describe.skipIf(!process.env.DATABASE_URL)("cart, search and menu (M2)", async () => {
   const { inArray } = await import("drizzle-orm");
-  const { db, pool } = await import("../lib/db/client");
+  const { getDb, closeDb } = await import("../lib/db/client");
+  // Connect in beforeAll, not here: a skipped describe still runs this callback.
+  let db!: import("../lib/db/client").Db;
+  beforeAll(() => {
+    db = getDb();
+  });
   const { apiTokens, cartItems, carts, profiles, users } = await import("../lib/db/schema");
   const { createUserWithProfile } = await import("../lib/commerce/profile");
   const { AppError } = await import("../lib/commerce/errors");
@@ -31,7 +36,7 @@ describe.skipIf(!process.env.DATABASE_URL)("cart, search and menu (M2)", async (
       await db.delete(profiles).where(inArray(profiles.userId, createdUserIds));
       await db.delete(users).where(inArray(users.id, createdUserIds));
     }
-    await pool.end();
+    await closeDb();
   });
 
   async function newUser(profile: { diet?: "veg" | "nonveg" | "jain" | "eggetarian"; allergens?: string[]; budget?: number } = {}) {

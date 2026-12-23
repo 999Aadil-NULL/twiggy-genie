@@ -3,7 +3,7 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { CITIES, CITY_CENTROIDS, DEFAULT_PROFILE_BUDGET_INR, normaliseCity, type City } from "../config";
-import { db } from "../db/client";
+import { getDb } from "../db/client";
 import { profiles, users } from "../db/schema";
 import { DIETS, normaliseAllergens, normaliseDiet, type Diet } from "./diet";
 import { AppError, validationError } from "./errors";
@@ -57,7 +57,7 @@ export type ProfileView = {
 };
 
 export async function getProfile(userId: string): Promise<ProfileView> {
-  const [row] = await db
+  const [row] = await getDb()
     .select({ user: users, profile: profiles })
     .from(users)
     .innerJoin(profiles, eq(profiles.userId, users.id))
@@ -87,7 +87,7 @@ export type Customer = {
 };
 
 export async function getCustomer(userId: string): Promise<Customer> {
-  const [profile] = await db.select().from(profiles).where(eq(profiles.userId, userId));
+  const [profile] = await getDb().select().from(profiles).where(eq(profiles.userId, userId));
   if (!profile) throw new AppError("NOT_FOUND", "Profile not found.", 404);
 
   const city = normaliseCity(profile.city) ?? "Bengaluru";
@@ -125,7 +125,7 @@ export async function createUserWithProfile(input: NewUserInput): Promise<string
   const address = input.address ?? cityCentroidAddress(input.city);
 
   // One transaction: never leave a user without a profile.
-  return db.transaction(async (tx) => {
+  return getDb().transaction(async (tx) => {
     const [user] = await tx
       .insert(users)
       .values({
@@ -173,7 +173,7 @@ export async function updateProfile(userId: string, patch: ProfilePatch): Promis
   // so a profile never points at a city it is not in.
   const address = patch.address ?? (patch.city ? cityCentroidAddress(patch.city) : undefined);
 
-  await db.transaction(async (tx) => {
+  await getDb().transaction(async (tx) => {
     if (patch.name !== undefined) {
       await tx.update(users).set({ name: patch.name }).where(eq(users.id, userId));
     }
