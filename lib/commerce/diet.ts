@@ -98,3 +98,83 @@ export function normaliseAllergens(rawList: string[]): string[] {
 export function unrecognisedAllergens(allergens: string[]): string[] {
   return allergens.filter((allergen) => !isKnownAllergen(allergen));
 }
+
+// ---- Effective constraints (§6.1) ----
+
+// Least strict → most strict. A request can only move to the right of the profile.
+const DIET_STRICTNESS: Diet[] = ["nonveg", "eggetarian", "veg", "jain"];
+
+// A per-request diet can tighten the profile's diet but never loosen it:
+// a veg user asking for "nonveg" still gets veg only.
+export function strictestDiet(profileDiet: Diet, requestedDiet?: Diet | null): Diet {
+  if (!requestedDiet) return profileDiet;
+  return DIET_STRICTNESS.indexOf(requestedDiet) > DIET_STRICTNESS.indexOf(profileDiet)
+    ? requestedDiet
+    : profileDiet;
+}
+
+export type Constraints = { diet: Diet; allergens: string[] };
+
+// effectiveAllergens = profile ∪ extra: extra allergens only ever add, never remove.
+export function effectiveConstraints(
+  profile: { diet: Diet; allergens: string[] },
+  request: { diet?: Diet | null; extraAllergens?: string[] } = {},
+): Constraints {
+  const allergens = new Set([...profile.allergens, ...normaliseAllergens(request.extraAllergens ?? [])]);
+  return { diet: strictestDiet(profile.diet, request.diet), allergens: [...allergens].sort() };
+}
+
+// What every search/menu response reports back as `applied_constraints`.
+export function appliedConstraints(constraints: Constraints) {
+  const unrecognised = unrecognisedAllergens(constraints.allergens);
+  return {
+    diet: constraints.diet,
+    allergens: constraints.allergens,
+    // Only present when the profile has allergens the dataset can't check (e.g. "sesame").
+    ...(unrecognised.length > 0 ? { unrecognised_allergens: unrecognised } : {}),
+  };
+}
+
+// ---- Dish predicates (§6.2) ----
+
+export type DishFacts = {
+  vegType: "veg" | "egg" | "nonveg";
+  jainFriendly: boolean;
+  allergens: string[];
+};
+
+export function dietAllows(diet: Diet, dish: DishFacts): boolean {
+  switch (diet) {
+    case "nonveg":
+      return true;
+    case "eggetarian":
+      return dish.vegType === "veg" || dish.vegType === "egg";
+    case "veg":
+      return dish.vegType === "veg";
+    case "jain":
+      // Jain needs both: the dish is vegetarian AND marked jain-friendly.
+      return dish.vegType === "veg" && dish.jainFriendly;
+  }
+}
+
+// Uses ONLY the dish's allergens field, never its name or veg_type (§6.2):
+// e.g. 62 non-veg dishes also contain egg, and only this field says so.
+export function allergenConflicts(dish: DishFacts, allergens: string[]): string[] {
+  return dish.allergens.filter((allergen) => allergens.includes(allergen));
+}
+
+export function isDishSafe(dish: DishFacts, constraints: Constraints): boolean {
+  return dietAllows(constraints.diet, dish) && allergenConflicts(dish, constraints.allergens).length === 0;
+}
+
+// Human- and LLM-readable reasons a dish can't be ordered by this user.
+export function dishBlockReasons(dish: DishFacts, constraints: Constraints): string[] {
+  const reasons: string[] = [];
+  if (!dietAllows(constraints.diet, dish)) {
+    reasons.push(`DIET_CONFLICT: ${dish.vegType} dish is not allowed on a ${constraints.diet} diet`);
+  }
+  for (const allergen of allergenConflicts(dish, constraints.allergens)) {
+    reasons.push(`ALLERGEN_CONFLICT: contains ${allergen}`);
+  }
+  return reasons;
+}
