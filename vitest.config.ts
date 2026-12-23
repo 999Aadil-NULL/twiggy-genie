@@ -15,5 +15,7 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     environment: "node",
+    // DB tests make many round trips to Neon (Singapore); 5 s default is too tight.
+    testTimeout: 30_000,
   },
 });
