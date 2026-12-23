@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { CART_QUANTITY_MAX, CART_QUANTITY_MIN } from "../config";
-import { getDb, type Db } from "../db/client";
+import { getDb, type Tx } from "../db/client";
 import { cartItems, carts, dishes, restaurants } from "../db/schema";
 import { allergenConflicts, dietAllows, effectiveConstraints, type Constraints } from "./diet";
 import { AppError, alternativesHint, parseInput } from "./errors";
@@ -13,7 +13,6 @@ import { dishIdSchema, safeAlternatives } from "./menu";
 import { getCustomer } from "./profile";
 import type { Dish, Restaurant } from "./search";
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 // ---- Input schemas (shared with the MCP tools in M4; .describe() text is what clients see) ----
 
