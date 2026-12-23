@@ -52,6 +52,12 @@ export const CITY_CENTROIDS = {
 export type City = keyof typeof CITY_CENTROIDS;
 export const CITIES = Object.keys(CITY_CENTROIDS) as City[];
 
+// ---- Eval token endpoint (§5) ----
+// Set EVAL_TOKEN_ENABLED=false to switch POST /api/eval/token off.
+export const EVAL_TOKEN_ENABLED = readBooleanEnv("EVAL_TOKEN_ENABLED", true);
+export const EVAL_TOKEN_RATE_LIMIT_PER_MIN = 30; // per client IP
+export const EVAL_BUDGET_MAX_INR = 100000;
+
 // ---- Order simulator (§8) ----
 // Real seconds per simulated minute = 60 / SIM_SPEED.
 export const SIM_SPEED = readPositiveNumberEnv("SIM_SPEED", 10);
