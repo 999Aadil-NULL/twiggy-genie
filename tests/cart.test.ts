@@ -180,6 +180,13 @@ describe.skipIf(!process.env.DATABASE_URL)("cart, search and menu (M2)", async (
     expect(result.results).toEqual([]); // no veg chicken
   });
 
+  it("search with no match returns empty results plus a hint, not an error", async () => {
+    const userId = await newUser();
+    const result = await searchRestaurants(userId, { query: "sushi" });
+    expect(result.results).toEqual([]);
+    expect(result.hint).toMatch(/Try other dish or cuisine words/);
+  });
+
   it("search and get_menu report unrecognised allergens from the profile", async () => {
     const userId = await newUser({ allergens: ["peanut", "sesame"] });
     const searched = await searchRestaurants(userId, {});

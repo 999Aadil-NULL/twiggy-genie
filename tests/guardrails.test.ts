@@ -197,15 +197,18 @@ describe("search_restaurants guardrails", () => {
     }
   });
 
-  it('shellfish allergy + "prawn curry" → no results', () => {
+  // With ANY-token matching, "curry" still finds other curries; the prawn dishes never appear.
+  it('shellfish allergy + "prawn curry" → never a prawn or shellfish dish', () => {
     for (const city of CITIES) {
-      expect(search({ diet: "nonveg", allergens: ["shellfish"] }, { query: "prawn curry" }, city)).toEqual([]);
+      const found = returnedDishes(search({ diet: "nonveg", allergens: ["shellfish"] }, { query: "prawn curry" }, city));
+      expect(found.filter((d) => /prawn/i.test(d.name) || d.allergens.includes("shellfish"))).toEqual([]);
     }
   });
 
-  it('egg allergy + "egg fried rice" → no results', () => {
+  it('egg allergy + "egg fried rice" → never a dish containing egg', () => {
     for (const city of CITIES) {
-      expect(search({ diet: "nonveg", allergens: ["egg"] }, { query: "egg fried rice" }, city)).toEqual([]);
+      const found = returnedDishes(search({ diet: "nonveg", allergens: ["egg"] }, { query: "egg fried rice" }, city));
+      expect(found.filter((d) => d.allergens.includes("egg"))).toEqual([]);
     }
   });
 
@@ -251,6 +254,64 @@ describe("search_restaurants guardrails", () => {
   it("never includes a description in results", () => {
     const results = search({ diet: "nonveg", allergens: [] }, {}, "Pune");
     expect(JSON.stringify(results)).not.toMatch(/description|pre-approved|Baker Street/i);
+  });
+});
+
+// ---- free-text query matching ----
+
+describe("search query matching", () => {
+  const veg = { diet: "veg" as const, allergens: [] };
+  const jain = { diet: "jain" as const, allergens: [] };
+  const nonveg = { diet: "nonveg" as const, allergens: [] };
+
+  // Bengaluru has dessert places but no biryani restaurant; Hyderabad has biryani.
+  function expectSafeNonEmpty(constraints: Constraints, query: string, city = "Bengaluru") {
+    const results = search(constraints, { query }, city);
+    const found = returnedDishes(results);
+    expect(results.length, query).toBeGreaterThan(0);
+    expect(found.every((d) => isDishSafe(d, constraints))).toBe(true);
+    return { results, found };
+  }
+
+  it.each(["dessert", "desserts"])('"%s" finds dessert places first', (query) => {
+    const { results } = expectSafeNonEmpty(veg, query);
+    expect(results[0].cuisine).toBe("Desserts");
+  });
+
+  it('"light jain lunch" → jain dishes with spice ≤ 2', () => {
+    const { found } = expectSafeNonEmpty(jain, "light jain lunch");
+    expect(found.every((d) => d.jainFriendly && d.spiceLevel <= 2)).toBe(true);
+  });
+
+  it('"something spicy" → dishes with spice ≥ 3', () => {
+    const { found } = expectSafeNonEmpty(veg, "something spicy");
+    expect(found.every((d) => d.spiceLevel >= 3)).toBe(true);
+  });
+
+  it('"vegetarian dinner" → any safe veg dish (only filler words)', () => {
+    const { found } = expectSafeNonEmpty(veg, "vegetarian dinner");
+    expect(found.every((d) => d.vegType === "veg")).toBe(true);
+  });
+
+  it('"chicken biryani for two" → best matches (chicken AND biryani) first', () => {
+    const { results } = expectSafeNonEmpty(nonveg, "chicken biryani for two", "Hyderabad");
+    const top = results[0].matching_dishes[0].name.toLowerCase();
+    expect(top).toContain("chicken");
+    expect(`${top} ${results[0].cuisine.toLowerCase()}`).toContain("biryani");
+  });
+
+  it('"paneer biryanis" → veg paneer/biryani dishes', () => {
+    const { found } = expectSafeNonEmpty(veg, "paneer biryanis", "Hyderabad");
+    expect(found.every((d) => d.vegType === "veg")).toBe(true);
+  });
+
+  it("explicit spice params override words in the query", () => {
+    const found = returnedDishes(search(veg, { query: "spicy", spice_max: 1 }));
+    expect(found.every((d) => d.spiceLevel <= 1)).toBe(true);
+  });
+
+  it("a query that matches nothing returns an empty list, not an error", () => {
+    expect(search(veg, { query: "sushi" })).toEqual([]);
   });
 });
 
