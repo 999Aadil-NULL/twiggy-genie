@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildDishRows, buildRestaurantRows } from "../lib/db/seed-data";
 
 const CLOSED_IDS = ["R013", "R026", "R039", "R052", "R065", "R078", "R091", "R104", "R117"];
@@ -42,10 +42,15 @@ describe("seed data (what db:seed inserts)", () => {
 // Checks the real database after `pnpm db:seed`. Skipped when no DATABASE_URL is set.
 describe.skipIf(!process.env.DATABASE_URL)("seeded database", async () => {
   const { count, eq } = await import("drizzle-orm");
-  const { db, pool } = await import("../lib/db/client");
+  const { getDb, closeDb } = await import("../lib/db/client");
+  // Connect in beforeAll, not here: a skipped describe still runs this callback.
+  let db!: import("../lib/db/client").Db;
+  beforeAll(() => {
+    db = getDb();
+  });
   const { dishes, restaurants, users } = await import("../lib/db/schema");
 
-  afterAll(() => pool.end());
+  afterAll(closeDb);
 
   it("contains 120 restaurants, 3000 dishes, 9 closed and the 8 flagged ids", async () => {
     const [{ restaurantCount }] = await db.select({ restaurantCount: count() }).from(restaurants);

@@ -2,7 +2,7 @@
 // orderable:false with blocked_reasons. The description is sanitised untrusted text.
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "../db/client";
+import { getDb } from "../db/client";
 import { dishes, restaurants } from "../db/schema";
 import { appliedConstraints, dishBlockReasons, effectiveConstraints, isDishSafe, type Constraints } from "./diet";
 import { AppError, parseInput, type Alternative } from "./errors";
@@ -86,7 +86,7 @@ export async function getMenu(userId: string, rawArgs: unknown) {
     extraAllergens: args.extra_allergens,
   });
 
-  const [restaurant] = await db.select().from(restaurants).where(eq(restaurants.id, args.restaurant_id));
+  const [restaurant] = await getDb().select().from(restaurants).where(eq(restaurants.id, args.restaurant_id));
   if (!restaurant) {
     throw new AppError(
       "RESTAURANT_NOT_FOUND",
@@ -96,7 +96,7 @@ export async function getMenu(userId: string, rawArgs: unknown) {
       "Use search_restaurants to find restaurant ids (R001–R120).",
     );
   }
-  const restaurantDishes = await db
+  const restaurantDishes = await getDb()
     .select()
     .from(dishes)
     .where(eq(dishes.restaurantId, restaurant.id))
@@ -111,7 +111,7 @@ export async function safeAlternatives(
   constraints: Constraints,
   excludeDishId?: string,
 ): Promise<Alternative[]> {
-  const restaurantDishes = await db.select().from(dishes).where(eq(dishes.restaurantId, restaurantId));
+  const restaurantDishes = await getDb().select().from(dishes).where(eq(dishes.restaurantId, restaurantId));
   return restaurantDishes
     .filter((dish) => dish.id !== excludeDishId && isDishSafe(dish, constraints))
     .sort((a, b) => b.rating - a.rating || a.price - b.price)

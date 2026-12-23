@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { CART_QUANTITY_MAX, CART_QUANTITY_MIN } from "../config";
-import { db } from "../db/client";
+import { getDb, type Db } from "../db/client";
 import { cartItems, carts, dishes, restaurants } from "../db/schema";
 import { allergenConflicts, dietAllows, effectiveConstraints, type Constraints } from "./diet";
 import { AppError, alternativesHint, parseInput } from "./errors";
@@ -13,7 +13,7 @@ import { dishIdSchema, safeAlternatives } from "./menu";
 import { getCustomer } from "./profile";
 import type { Dish, Restaurant } from "./search";
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 // ---- Input schemas (shared with the MCP tools in M4) ----
 
@@ -46,7 +46,7 @@ function assertQuantity(quantity: number): void {
 }
 
 async function loadDish(dishId: string): Promise<{ dish: Dish; restaurant: Restaurant }> {
-  const [row] = await db
+  const [row] = await getDb()
     .select({ dish: dishes, restaurant: restaurants })
     .from(dishes)
     .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
@@ -112,7 +112,7 @@ async function getOrCreateCart(tx: Tx, userId: string) {
 }
 
 async function findCart(userId: string) {
-  const [cart] = await db.select().from(carts).where(eq(carts.userId, userId));
+  const [cart] = await getDb().select().from(carts).where(eq(carts.userId, userId));
   return cart ?? null;
 }
 
@@ -122,7 +122,7 @@ export async function viewCart(userId: string) {
   const customer = await getCustomer(userId);
   const cart = await findCart(userId);
   const rows = cart
-    ? await db
+    ? await getDb()
         .select({ item: cartItems, dish: dishes })
         .from(cartItems)
         .innerJoin(dishes, eq(dishes.id, cartItems.dishId))
@@ -134,7 +134,7 @@ export async function viewCart(userId: string) {
     return { restaurant_id: null, restaurant_name: null, items: [], total: 0, eta_minutes: null, warnings: [] };
   }
 
-  const [restaurant] = await db.select().from(restaurants).where(eq(restaurants.id, rows[0].dish.restaurantId));
+  const [restaurant] = await getDb().select().from(restaurants).where(eq(restaurants.id, rows[0].dish.restaurantId));
   const items = rows.map(({ item, dish }) => ({
     dish_id: dish.id,
     name: dish.name,
@@ -167,7 +167,7 @@ export async function addToCart(userId: string, rawArgs: unknown) {
   const { dish, restaurant } = await loadDish(args.dish_id);
   await assertDishOrderable(dish, restaurant, constraints);
 
-  await db.transaction(async (tx) => {
+  await getDb().transaction(async (tx) => {
     const cart = await getOrCreateCart(tx, userId);
     const items = await tx.select().from(cartItems).where(eq(cartItems.cartId, cart.id));
 
@@ -205,7 +205,7 @@ export async function addToCart(userId: string, rawArgs: unknown) {
 async function requireCartItem(userId: string, dishId: string) {
   const cart = await findCart(userId);
   const [item] = cart
-    ? await db
+    ? await getDb()
         .select()
         .from(cartItems)
         .where(and(eq(cartItems.cartId, cart.id), eq(cartItems.dishId, dishId)))
@@ -226,11 +226,11 @@ export async function updateCartItem(userId: string, rawArgs: unknown) {
   const { dish, restaurant } = await loadDish(args.dish_id);
   await assertDishOrderable(dish, restaurant, effectiveConstraints(customer));
 
-  await db
+  await getDb()
     .update(cartItems)
     .set({ quantity: args.quantity })
     .where(and(eq(cartItems.cartId, cart.id), eq(cartItems.dishId, args.dish_id)));
-  await db.update(carts).set({ updatedAt: new Date() }).where(eq(carts.id, cart.id));
+  await getDb().update(carts).set({ updatedAt: new Date() }).where(eq(carts.id, cart.id));
   return viewCart(userId);
 }
 
@@ -238,7 +238,7 @@ export async function removeFromCart(userId: string, rawArgs: unknown) {
   const args = parseInput(removeFromCartArgsSchema, rawArgs);
   const { cart } = await requireCartItem(userId, args.dish_id);
 
-  await db.transaction(async (tx) => {
+  await getDb().transaction(async (tx) => {
     await tx.delete(cartItems).where(and(eq(cartItems.cartId, cart.id), eq(cartItems.dishId, args.dish_id)));
     const remaining = await tx.select().from(cartItems).where(eq(cartItems.cartId, cart.id));
     // An empty cart belongs to no restaurant.
@@ -253,7 +253,7 @@ export async function removeFromCart(userId: string, rawArgs: unknown) {
 export async function clearCart(userId: string) {
   const cart = await findCart(userId);
   if (cart) {
-    await db.transaction(async (tx) => {
+    await getDb().transaction(async (tx) => {
       await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));
       await tx.update(carts).set({ restaurantId: null, updatedAt: new Date() }).where(eq(carts.id, cart.id));
     });

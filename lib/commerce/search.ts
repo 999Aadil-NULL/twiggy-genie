@@ -2,7 +2,7 @@
 // so no client ever sees a dish the user can't eat. Descriptions are never returned.
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "../db/client";
+import { getDb } from "../db/client";
 import { dishes, restaurants } from "../db/schema";
 import { appliedConstraints, effectiveConstraints, isDishSafe, type Constraints } from "./diet";
 import { etaMinutes, roundedDistanceKm, type Point } from "./eta";
@@ -151,11 +151,11 @@ export async function searchRestaurants(userId: string, rawArgs: unknown) {
   });
   const city = args.city ?? customer.city;
 
-  const cityRestaurants = await db.select().from(restaurants).where(eq(restaurants.city, city));
+  const cityRestaurants = await getDb().select().from(restaurants).where(eq(restaurants.city, city));
   const cityDishes =
     cityRestaurants.length === 0
       ? []
-      : await db
+      : await getDb()
           .select()
           .from(dishes)
           .where(inArray(dishes.restaurantId, cityRestaurants.map((r) => r.id)));

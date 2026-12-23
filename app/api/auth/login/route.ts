@@ -4,7 +4,7 @@ import { z } from "zod";
 import { verifyPassword } from "@/lib/auth/password";
 import { setSessionCookie } from "@/lib/auth/session";
 import { AppError, fromZodError, handleRoute, readJsonBody } from "@/lib/commerce/errors";
-import { db } from "@/lib/db/client";
+import { getDb } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
 
 const loginSchema = z.object({
@@ -18,7 +18,7 @@ export function POST(request: NextRequest) {
     const parsed = loginSchema.safeParse(await readJsonBody(request));
     if (!parsed.success) throw fromZodError(parsed.error);
 
-    const [user] = await db
+    const [user] = await getDb()
       .select({ id: users.id, passwordHash: users.passwordHash })
       .from(users)
       .where(eq(users.email, parsed.data.email));

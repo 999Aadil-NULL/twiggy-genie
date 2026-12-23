@@ -1,13 +1,18 @@
 // M1 acceptance tests. They call the real route handlers against the real database,
 // and delete every user they create.
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 
 const BASE = "http://localhost:3000";
 
 describe.skipIf(!process.env.DATABASE_URL)("auth and eval token (M1)", async () => {
   const { eq, inArray } = await import("drizzle-orm");
-  const { db, pool } = await import("../lib/db/client");
+  const { getDb, closeDb } = await import("../lib/db/client");
+  // Connect in beforeAll, not here: a skipped describe still runs this callback.
+  let db!: import("../lib/db/client").Db;
+  beforeAll(() => {
+    db = getDb();
+  });
   const { apiTokens, profiles, users } = await import("../lib/db/schema");
   const { hashToken, resolveToken } = await import("../lib/auth/tokens");
   const { resolveBearer } = await import("../lib/auth/context");
@@ -24,7 +29,7 @@ describe.skipIf(!process.env.DATABASE_URL)("auth and eval token (M1)", async () 
       await db.delete(profiles).where(inArray(profiles.userId, createdUserIds));
       await db.delete(users).where(inArray(users.id, createdUserIds));
     }
-    await pool.end();
+    await closeDb();
   });
 
   function jsonRequest(path: string, method: string, body?: unknown, cookie?: string) {

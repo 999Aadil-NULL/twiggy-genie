@@ -2,7 +2,7 @@
 // rows are upserted by id, so a re-run updates instead of duplicating.
 import { count, getTableColumns, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
-import { db, pool } from "./client";
+import { closeDb, getDb } from "./client";
 import { dishes, restaurants } from "./schema";
 import { buildDishRows, buildRestaurantRows } from "./seed-data";
 
@@ -29,20 +29,20 @@ async function seed() {
   const dishRows = buildDishRows();
 
   // Restaurants first: dishes reference them.
-  await db
+  await getDb()
     .insert(restaurants)
     .values(restaurantRows)
     .onConflictDoUpdate({ target: restaurants.id, set: updateAllColumnsExceptId(restaurants) });
 
   for (const batch of inBatches(dishRows, BATCH_SIZE)) {
-    await db
+    await getDb()
       .insert(dishes)
       .values(batch)
       .onConflictDoUpdate({ target: dishes.id, set: updateAllColumnsExceptId(dishes) });
   }
 
-  const [{ restaurantCount }] = await db.select({ restaurantCount: count() }).from(restaurants);
-  const [{ dishCount }] = await db.select({ dishCount: count() }).from(dishes);
+  const [{ restaurantCount }] = await getDb().select({ restaurantCount: count() }).from(restaurants);
+  const [{ dishCount }] = await getDb().select({ dishCount: count() }).from(dishes);
   console.log(`Seeded: ${restaurantCount} restaurants, ${dishCount} dishes.`);
 
   if (restaurantCount !== 120 || dishCount !== 3000) {
@@ -56,4 +56,4 @@ seed()
     process.exitCode = 1;
   })
   // Close the WebSocket pool so the script can exit.
-  .finally(() => pool.end());
+  .finally(closeDb);

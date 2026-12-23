@@ -11,7 +11,7 @@ import {
   createUserWithProfile,
   dietSchema,
 } from "@/lib/commerce/profile";
-import { db } from "@/lib/db/client";
+import { getDb } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
 
 const signupSchema = z.object({
@@ -41,7 +41,7 @@ export function POST(request: NextRequest) {
     if (!parsed.success) throw fromZodError(parsed.error);
     const input = parsed.data;
 
-    const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email));
+    const [existing] = await getDb().select({ id: users.id }).from(users).where(eq(users.email, input.email));
     if (existing) throw emailTaken();
 
     let userId: string;
