@@ -1,6 +1,6 @@
 # HANDOFF.md: live project state
 
-_Last updated: 23 Dec 2026 (M2 done and pushed; Vercel import still pending)_
+_Last updated: 23 Dec 2026 (M3 done and pushed; Vercel import still pending)_
 
 ## Done
 - Research and spec: `RESEARCH.md`, `MASTER_GUIDE.md`, `CLAUDE.md`, `PROMPTS.md`.
@@ -35,6 +35,17 @@ _Last updated: 23 Dec 2026 (M2 done and pushed; Vercel import still pending)_
   - DB pool: 10 s connection timeout (a transient network stall once hung two tests for ~155 s).
   - Tests: `tests/guardrails.test.ts` (pure, whole dataset: every diet × veg_type; egg on 62 non-veg dishes; all 375 Chinese dishes have soy; tighten-only; ETA fixed coords; hours 18:00-02:00 at 01:00/15:00 IST; search never returns an unsafe dish for every city × diet × allergen set), `tests/cart.test.ts` (DB: closed rejected, cross-restaurant unless replace_cart, allergen/diet conflicts + alternatives, quantity, edits, isolation, unrecognised allergens, REST routes). 136/136, 3 runs in a row.
 
+- **M2 follow-ups (human decisions):**
+  - Search query matching (`lib/commerce/query.ts`): tokens lowercased + plural-stripped (desserts→dessert, biryanis→biryani, curries→curry); filler/meal/diet words dropped; spicy/hot → spice_min 3, mild/light/"less spicy" → spice_max 2 (explicit spice params win); ANY remaining token matches dish name, cuisine or restaurant name; rank by matched-token count → rating → price. No match → empty results + `hint`, never an error.
+  - `add_to_cart` description/REST docs: it INCREMENTS; `update_cart_item` sets an exact quantity.
+  - DB pool created lazily (`getDb()` / `closeDb()`); unit tests run with no `DATABASE_URL` (98 pass, DB suites skip).
+- **M3 (orders, §6.4, §8):**
+  - `lib/commerce/simulator.ts`: pure `statusSchedule` / `deriveStatus` / `minutesRemaining`; status reached exactly at its boundary; real seconds = sim minutes × 60 / SIM_SPEED; cancelled orders stop.
+  - `lib/commerce/orders.ts`: `previewOrder` (non-empty, open, every item re-checked vs current profile; cart hash = sha256 of sorted [dish_id, qty, unit_price] + restaurant + address lat/lng; 10-min `cf_` id; `requires_high_value_ack` > ₹2,000; `OVER_PROFILE_BUDGET` warning; delivery address = profile). `placeOrder` in ONE Pool transaction: exists+owned (else `CONFIRMATION_INVALID`, same for other user's id) → unused → unexpired → cart hash equal (`CART_CHANGED`) → open + items safe → high-value ack → atomic `UPDATE … WHERE used_at IS NULL RETURNING` claim → order + PLACED event → cart cleared. `trackOrder` (default latest) / `cancelOrder` (PLACED/ACCEPTED only) lock the order row (`FOR UPDATE`) and persist derived status + missing `order_events` (stamped with the scheduled time) idempotently. `listOrders` (20 most recent).
+  - Routes: `GET /api/orders`, `POST /api/orders/preview`, `POST /api/orders/place` (201), `GET /api/orders/[id]`, `POST /api/orders/[id]/cancel`.
+  - Tests: `tests/simulator.test.ts` (exact boundaries at SIM_SPEED 10 and 1, cart hash), `tests/orders.test.ts` (no id, fake id, other user's id = same error, expired, reused, cart changed, address changed, restaurant closed between preview and place, >2000 without/with ack, two concurrent place calls → exactly one order, track idempotent events, cancel while PLACED ok / after PREPARING fails, isolation, REST). 190/190, 3 runs in a row.
+  - Vitest runs files one at a time (`fileParallelism: false`): the closed-restaurant test briefly closes R003 in the shared DB. Suite now ~100 s.
+
 ## Decisions log
 | Date | Decision | Where |
 |---|---|---|
@@ -50,18 +61,24 @@ _Last updated: 23 Dec 2026 (M2 done and pushed; Vercel import still pending)_
 | 23 Dec | PATCH /api/profile changing `city` without `address` moves the address to the new city's centroid — confirmed by human | `lib/commerce/profile.ts` |
 | 23 Dec | Eval token input lenient (synonyms; unknown allergens stored, reported as `unrecognised_allergens`) | MASTER_GUIDE §5 |
 | 23 Dec | `RATE_LIMITED` (429), `EMAIL_TAKEN` (409); eval endpoint disabled → 404 `NOT_FOUND` | MASTER_GUIDE §6.6 |
-| 23 Dec | `max_eta_minutes` is a hard filter in search (so every result is "ETA ok"); then sort rating desc → cheapest matching dish | `lib/commerce/search.ts` |
-| 23 Dec | Search query: every non-filler word must appear in dish name, cuisine or restaurant name | `lib/commerce/search.ts` |
-| 23 Dec | Adding a dish already in the cart increases its quantity (total still ≤ 20) | `lib/commerce/cart.ts` |
+| 23 Dec | `max_eta_minutes` is a hard filter in search (so every result is "ETA ok"); then sort matched tokens → rating → cheapest | `lib/commerce/search.ts` |
+| 23 Dec | Search query: ANY-token match with plural/filler handling and spice words (human decision, replaces the AND rule) | `lib/commerce/query.ts` |
+| 23 Dec | `add_to_cart` increments quantity (total ≤ 20); `update_cart_item` sets it — documented in tool/route text | `lib/commerce/cart.ts` |
+| 23 Dec | Missing/empty `confirmation_id` → `CONFIRMATION_INVALID` (400) with a "call preview_order" hint | `lib/commerce/orders.ts` |
+| 23 Dec | HTTP status: CONFIRMATION_INVALID 400, CONFIRMATION_USED/CART_CHANGED/HIGH_VALUE_ACK_REQUIRED/ORDER_NOT_CANCELLABLE/CART_EMPTY 409, CONFIRMATION_EXPIRED 410 | `lib/commerce/orders.ts` |
+| 23 Dec | `order_events` idempotency via `SELECT … FOR UPDATE` on the order row (no schema change); event `at` = scheduled transition time | `lib/commerce/orders.ts` |
+| 23 Dec | `minutes_remaining` is in simulated minutes (same unit as `eta_minutes`) | `lib/commerce/simulator.ts` |
 | 23 Dec | Conflict errors (closed, diet, allergen, mismatch) use HTTP 409 | `lib/commerce/cart.ts` |
 | 23 Dec | `typecheck` = `next typegen && tsc --noEmit` (route types such as `LayoutProps` are generated) | `package.json` |
 | 23 Dec | esbuild allowed to run its install script (`pnpm-workspace.yaml` `allowBuilds`); needed by tsx/drizzle-kit/vitest | `pnpm-workspace.yaml` |
 
 ## Next exact step
-Human: import the repo in Vercel (env vars incl. `JWT_SECRET`) and confirm the eval-token curl on the live URL returns `{"token":"tg_..."}`. Then run **Prompt 4 (M3)** from `PROMPTS.md`: orders, confirmation id, simulator.
+Human: import the repo in Vercel (env vars incl. `JWT_SECRET`) and confirm the eval-token curl on the live URL returns `{"token":"tg_..."}`. Then run **Prompt 5 (M4)** from `PROMPTS.md`: MCP server at `/mcp`.
 
 ## Open questions
 - `.env.local` has no `JWT_SECRET` (tests use a throwaway one) or `LLM_CHAIN`. Add `JWT_SECRET` locally to use login/profile in `pnpm dev`; M5 needs `LLM_CHAIN`.
+- Restaurant names in the dataset don't follow cuisine ("Biryani Express 31" is Desserts, "Dosa Junction 7" is Desserts), so matching tokens on restaurant name can surface e.g. a dessert place for "biryani". Keep restaurant-name matching, or match only dish name + cuisine (restaurant name only when the query names a restaurant)?
+- Tests run against the production Neon branch and clean up after themselves. A separate Neon test branch would isolate them (and allow parallel files again).
 
 ## Eval failure log (for the walkthrough)
 | Date | Intent | Failure | Root cause | Fix | Before → after |
