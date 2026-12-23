@@ -40,6 +40,17 @@ export function validationError(message: string, details?: Record<string, unknow
   return new AppError("VALIDATION_ERROR", message, 400, details);
 }
 
+export type Alternative = { dish_id: string; name: string; price: number };
+
+// Hint that lets any client LLM self-correct: name up to 3 safe dishes to offer instead (§6.6).
+export function alternativesHint(alternatives: Alternative[]): string {
+  if (alternatives.length === 0) {
+    return "No safe dish at this restaurant fits your profile. Search other restaurants; unsafe dishes are already excluded.";
+  }
+  const list = alternatives.map((a) => `${a.name} (${a.dish_id}, ₹${a.price})`).join(", ");
+  return `Safe alternatives at this restaurant: ${list}.`;
+}
+
 // Turns a failed zod parse into our VALIDATION_ERROR, naming the first bad field.
 export function fromZodError(error: z.ZodError): AppError {
   const issue = error.issues[0];
@@ -47,6 +58,13 @@ export function fromZodError(error: z.ZodError): AppError {
   return validationError(`${field}: ${issue.message}`, {
     issues: error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
   });
+}
+
+// Validates input for a service; bad input becomes a 400 VALIDATION_ERROR, never a 500.
+export function parseInput<T extends z.ZodType>(schema: T, raw: unknown): z.infer<T> {
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) throw fromZodError(parsed.error);
+  return parsed.data;
 }
 
 export function errorResponse(error: AppError): NextResponse {
