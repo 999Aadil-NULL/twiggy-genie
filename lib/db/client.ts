@@ -12,6 +12,10 @@ if (!databaseUrl) {
 
 // Module singleton: one pool per server instance, reused across requests.
 // Node 22+ provides a global WebSocket, so no extra package is needed.
-export const pool = new Pool({ connectionString: databaseUrl });
+export const pool = new Pool({
+  connectionString: databaseUrl,
+  // Fail fast instead of hanging a request when the network stalls while connecting.
+  connectionTimeoutMillis: 10_000,
+});
 
 export const db = drizzle({ client: pool, schema });
