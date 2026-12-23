@@ -46,6 +46,8 @@ _Last updated: 23 Dec 2026 (M2 done and pushed; Vercel import still pending)_
 | 23 Dec | DB driver = WebSocket Pool (`drizzle-orm/neon-serverless`) for real transactions; no `@neon/*` packages | MASTER_GUIDE §2 |
 | 23 Dec | Sanitiser flags exactly 8 (adds R007, R077 misinformation) | MASTER_GUIDE §6.5 |
 | 23 Dec | Route handlers read/set cookies via `NextRequest`/`NextResponse` (not `next/headers`) so tests can call them directly | `lib/auth/session.ts` |
+| 23 Dec | Address shape is `{label, lat, lng}` (default label `"<City> city centre"`) — confirmed by human | `lib/commerce/profile.ts` |
+| 23 Dec | PATCH /api/profile changing `city` without `address` moves the address to the new city's centroid — confirmed by human | `lib/commerce/profile.ts` |
 | 23 Dec | Eval token input lenient (synonyms; unknown allergens stored, reported as `unrecognised_allergens`) | MASTER_GUIDE §5 |
 | 23 Dec | `RATE_LIMITED` (429), `EMAIL_TAKEN` (409); eval endpoint disabled → 404 `NOT_FOUND` | MASTER_GUIDE §6.6 |
 | 23 Dec | `max_eta_minutes` is a hard filter in search (so every result is "ETA ok"); then sort rating desc → cheapest matching dish | `lib/commerce/search.ts` |
@@ -60,8 +62,6 @@ Human: import the repo in Vercel (env vars incl. `JWT_SECRET`) and confirm the e
 
 ## Open questions
 - `.env.local` has no `JWT_SECRET` (tests use a throwaway one) or `LLM_CHAIN`. Add `JWT_SECRET` locally to use login/profile in `pnpm dev`; M5 needs `LLM_CHAIN`.
-- Still unconfirmed M1 choices: address shape `{label, lat, lng}` (default label `"<City> city centre"`); PATCH changing `city` without `address` moves the address to the new centroid.
-- Unit tests that import services (e.g. `tests/guardrails.test.ts`) need `DATABASE_URL` to be *set* (no connection is made) because `lib/db/client.ts` checks it at import. Fine locally and on Vercel; matters only if CI runs without it.
 
 ## Eval failure log (for the walkthrough)
 | Date | Intent | Failure | Root cause | Fix | Before → after |
