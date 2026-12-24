@@ -84,7 +84,7 @@ export function PreviewCard({ preview, active, placedOrderId, limit }: Props) {
       <div className="flex items-center gap-2 border-b border-dashed border-line bg-cream/60 px-4 py-3">
         <Receipt aria-hidden className="size-4 text-paprika" />
         <h3 className="text-[15px]">Order preview</h3>
-        <span className="truncate text-sm text-ink-muted">· {preview.restaurant.name}</span>
+        <span className="truncate text-sm text-ink-muted" title={preview.restaurant.name}>· {preview.restaurant.name}</span>
         <span className={`ml-auto inline-flex items-center gap-1 font-mono text-xs ${left ? "text-ink-muted" : "font-semibold text-nonveg"}`}>
           <Clock aria-hidden className="size-3.5" /> {left ? `expires in ${left}` : "expired"}
         </span>
@@ -93,7 +93,7 @@ export function PreviewCard({ preview, active, placedOrderId, limit }: Props) {
         <ul className="flex flex-col gap-1 text-sm">
           {preview.items.map((item) => (
             <li key={item.dish_id} className="flex justify-between gap-4">
-              <span className="min-w-0 truncate">
+              <span className="min-w-0 truncate" title={item.name}>
                 <span className="font-mono text-ink-muted">{item.quantity}×</span> {item.name}
               </span>
               <span className="font-mono">{inr(item.line_total)}</span>

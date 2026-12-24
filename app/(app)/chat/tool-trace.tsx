@@ -47,8 +47,8 @@ function Row({ row, showProvider }: { row: TraceRow; showProvider: boolean }) {
         {open ? <ChevronDown aria-hidden className="size-3.5 text-ink-muted" /> : <ChevronRight aria-hidden className="size-3.5 text-ink-muted" />}
         <RowIcon state={row.state} />
         <span className="truncate font-medium">{row.toolName}</span>
-        <span className="truncate text-ink-muted">{shortArgs(row.input)}</span>
-        <span className={`truncate text-right ${blocked ? "font-medium text-nonveg" : row.state === "error" ? "text-[#8a560a]" : ""}`}>{row.summary}</span>
+        <span className="truncate text-ink-muted" title={shortArgs(row.input)}>{shortArgs(row.input)}</span>
+        <span title={row.summary} className={`truncate text-right ${blocked ? "font-medium text-nonveg" : row.state === "error" ? "text-[#8a560a]" : ""}`}>{row.summary}</span>
         <span className="text-right text-ink-muted">{row.ms !== null ? `${row.ms}ms` : ""}</span>
       </button>
       {blocked ? (

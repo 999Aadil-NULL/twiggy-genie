@@ -167,7 +167,7 @@ function McpAccess() {
             <tbody>
               {activeTokens.map((t) => (
                 <tr key={t.id} className="border-t border-line">
-                  <td className="max-w-[10rem] truncate py-2 pr-2">{t.label ?? "(no label)"}</td>
+                  <td className="max-w-[10rem] truncate py-2 pr-2" title={t.label ?? undefined}>{t.label ?? "(no label)"}</td>
                   <td className="py-2 pr-2 text-ink-muted">{when(t.created_at)}</td>
                   <td className="py-2 pr-2 text-ink-muted">{when(t.last_used_at)}</td>
                   <td className="py-2 text-right">

@@ -82,8 +82,8 @@ export function DishCard({ dish, restaurant }: { dish: DishData; restaurant: Res
 export function RestaurantRow({ restaurant }: { restaurant: RestaurantData }) {
   return (
     <div className="flex items-center gap-3">
-      <h3 className="truncate text-[15px] font-semibold">{restaurant.name}</h3>
-      <span className="truncate text-sm text-ink-muted">{restaurant.cuisine}</span>
+      <h3 className="truncate text-[15px] font-semibold" title={restaurant.name}>{restaurant.name}</h3>
+      <span className="truncate text-sm text-ink-muted" title={restaurant.cuisine}>{restaurant.cuisine}</span>
       <span className="inline-flex items-center gap-0.5 text-sm"><Star aria-hidden className="size-3.5 fill-turmeric text-turmeric" /> {restaurant.rating.toFixed(1)}</span>
       <Chip tone="eta"><Clock aria-hidden className="size-3" /> {restaurant.eta_minutes} min</Chip>
       {/* Orderability comes from is_open only; hours are informational (CLAUDE.md). */}
