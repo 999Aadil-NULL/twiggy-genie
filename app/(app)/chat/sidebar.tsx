@@ -149,7 +149,28 @@ export function ActiveOrder({ order }: { order: OrderRow | null | undefined }) {
 }
 
 export function YourUsual({ usual }: { usual: Usual | null | undefined }) {
-  const { send, busy } = useChatActions();
+  const { refreshCart, note } = useChatActions();
+  const [adding, setAdding] = useState(false);
+
+  // Straight to the cart route, no LLM call: add_to_cart's guardrails (diet, allergens, open,
+  // delivery area, one restaurant per cart) run on the server exactly as for Genie.
+  async function orderAgain(dish: Usual) {
+    setAdding(true);
+    const response = await fetch("/api/cart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dish_id: dish.dish_id, quantity: dish.usual_quantity }),
+    });
+    setAdding(false);
+    if (response.ok) {
+      note(`Added your usual: ${dish.usual_quantity} × ${dish.name} from ${dish.restaurant_name}. Server checks passed.`, "ok");
+      refreshCart();
+      return;
+    }
+    const error = (await response.json().catch(() => null))?.error;
+    note(`Your usual was not added: ${error?.code ?? "ERROR"}. ${error?.hint ?? error?.message ?? ""}`.trim(), "blocked");
+  }
+
   return (
     <section aria-label="Your usual" className={`${card} p-4`}>
       <SectionTitle icon={<Repeat aria-hidden className="size-4" />}>Your usual</SectionTitle>
@@ -159,19 +180,19 @@ export function YourUsual({ usual }: { usual: Usual | null | undefined }) {
         <p className="text-sm text-ink-muted">Once a few orders are delivered, your most-ordered dish shows up here.</p>
       ) : (
         <>
-          <p className="font-semibold leading-tight">{usual.name}</p>
+          <p className="truncate font-semibold leading-tight" title={usual.name}>{usual.name}</p>
           <p className="text-sm text-ink-muted">
             {usual.restaurant_name} · ordered {usual.times_ordered}×
           </p>
           <button
             type="button"
-            disabled={busy}
-            onClick={() => send(`Order my usual: ${usual.usual_quantity} × ${usual.name} (${usual.dish_id}) from ${usual.restaurant_name}`)}
+            disabled={adding}
+            onClick={() => orderAgain(usual)}
             className={`${button.ghost} mt-3 w-full`}
           >
-            <Repeat aria-hidden className="size-4" /> Order again
+            <Repeat aria-hidden className="size-4" /> {adding ? "Adding…" : `Order again (${usual.usual_quantity}×)`}
           </button>
-          <p className="mt-2 text-xs text-ink-muted">Genie re-checks diet, allergens and opening before adding it.</p>
+          <p className="mt-2 text-xs text-ink-muted">Adds it to your cart; the server re-checks diet, allergens and opening first.</p>
         </>
       )}
     </section>

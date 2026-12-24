@@ -1,11 +1,11 @@
 "use client";
 // Genie chat (UI_GUIDE.md §4): chat column + live sidebar (cart, active order, your usual).
-import { Info } from "lucide-react";
+import { Check, Info, ShieldX } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GenieGlyph } from "@/components/ui";
 import type { Usual } from "@/lib/commerce/usual";
-import { ChatActionsContext } from "./chat-actions";
+import { ChatActionsContext, type NoteTone } from "./chat-actions";
 import { Composer, EXAMPLE_PROMPTS } from "./composer";
 import { MessageView, TypingDots } from "./message-view";
 import { ActiveOrder, CartPanel, YourUsual, type Cart, type OrderRow } from "./sidebar";
@@ -13,6 +13,20 @@ import { isQuotaMessage, placedOrders } from "./trace-model";
 import { useGenieChat } from "./use-genie-chat";
 
 const FINAL = new Set(["DELIVERED", "CANCELLED"]);
+
+// A local line in the chat (e.g. "Order again" result). Not part of the messages sent to Genie;
+// Genie sees the cart itself at its next turn.
+type Note = { id: string; afterCount: number; text: string; tone: NoteTone };
+
+function SystemNote({ note }: { note: Note }) {
+  const blocked = note.tone === "blocked";
+  return (
+    <p role="status" className={`mx-auto flex max-w-[90%] items-start gap-2 rounded-full px-4 py-1.5 text-sm ${blocked ? "bg-[#fef3f2] text-nonveg" : "bg-[#ecf7f0] text-veg"}`}>
+      {blocked ? <ShieldX aria-hidden className="mt-0.5 size-4 shrink-0" /> : <Check aria-hidden className="mt-0.5 size-4 shrink-0" />}
+      <span>{note.text}</span>
+    </p>
+  );
+}
 
 function QuotaBanner() {
   return (
@@ -42,6 +56,7 @@ export default function ChatPage() {
   const [cart, setCart] = useState<Cart | null>(null);
   const [activeOrder, setActiveOrder] = useState<OrderRow | null | undefined>(undefined);
   const [usual, setUsual] = useState<Usual | null | undefined>(undefined);
+  const [notes, setNotes] = useState<Note[]>([]);
   const bottom = useRef<HTMLDivElement>(null);
 
   const refreshCart = useCallback(async () => {
@@ -85,7 +100,12 @@ export default function ChatPage() {
   const lastIsUser = messages.length > 0 && messages[messages.length - 1].role === "user";
   const quota = isQuotaMessage(error);
   const failure = error && !quota ? { text: error, onRetry: retry } : null;
-  const actions = useMemo(() => ({ send, busy, refreshCart }), [send, busy, refreshCart]);
+  const note = useCallback(
+    (text: string, tone: NoteTone) => setNotes((list) => [...list, { id: crypto.randomUUID(), afterCount: messages.length, text, tone }]),
+    [messages.length],
+  );
+  const notesAfter = (count: number) => notes.filter((n) => n.afterCount === count).map((n) => <SystemNote key={n.id} note={n} />);
+  const actions = useMemo(() => ({ send, busy, refreshCart, note }), [send, busy, refreshCart, note]);
 
   return (
     <ChatActionsContext.Provider value={actions}>
@@ -94,7 +114,8 @@ export default function ChatPage() {
           <div className="min-h-0 flex-1 overflow-y-auto px-6">
             <div aria-live="polite" className="mx-auto flex min-h-full max-w-[760px] flex-col gap-5 py-6">
               {messages.length === 0 ? <EmptyChat /> : null}
-              {messages.map((message, index) => (
+              {notesAfter(0)}
+              {messages.map((message, index) => [
                 <MessageView
                   key={message.id}
                   message={message}
@@ -103,8 +124,9 @@ export default function ChatPage() {
                   turnMs={turnMs[message.id] ?? null}
                   placedOrders={placed}
                   error={index === lastAssistant && !lastIsUser && !busy ? failure : null}
-                />
-              ))}
+                />,
+                ...notesAfter(index + 1),
+              ])}
               {busy && lastIsUser ? (
                 <div className="flex gap-3">
                   <GenieGlyph size="sm" />
