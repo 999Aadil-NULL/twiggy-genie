@@ -98,6 +98,12 @@ _Last updated: 24 Dec 2026 (Part A follow-ups and M5 Genie done and pushed; §12
     - `openrouter:google/gemma-4-31b-it:free`: 429 "Provider returned error", upstream Google AI Studio shared-pool rate limit; no retry-after given.
     - `groq:openai/gpt-oss-20b` also once returned 400 `json_validate_failed` (it echoed the schema instead of filling it); hence the frame retry.
 
+- **24 Dec, second session (Part A + M6, in progress):**
+  - A1 delivery area (`a3f02b4`), A2 `target_type` approved (`b854e30`), A3 quota thrift (`2a37bd9`): see the decisions log. Pushed.
+  - M6 tooling (`d4f9a25`): `scripts/eval.ts` (same `genie.ts` headless via `lib/agent/headless.ts`, scripted user, DB-state scoring in `lib/eval/score.ts` + `lib/eval/db.ts`, `--from/--to`, `--resume`, `--k`, `EVAL_RPM` throttle, provider + latency per LLM call, partial results after every intent, clean stop on quota with the resume command), `lib/eval/summary.ts` → `evals/summary.md`, `scripts/intents.extra.json` (14 extras: §12.7 both confirm steps, 8, 9, 10, 10b/R007, 11, 12, 13 ×2, 14 via chat, cross-city, quantity 0 and 50, Hinglish), `evals/prices.json`.
+  - First eval failure found on S1 (`evals/results-before-city-fix.json`): the model passed `city: "Delhi"` for a Bengaluru user → OUT_OF_DELIVERY_AREA → Genie told the user to "update the city to Bengaluru". Fix `c21d6f9`: Genie's notes state the profile city; the `city` field says "leave this out". S1 then passed in the baseline.
+  - **Baseline running** (`evals/results-baseline.json`, localhost, test branch): at 23/39 recorded, 12 pass, 0 constraint violations. Main failure pattern so far: on a specific orderable request Genie lists options instead of adding the best match and previewing, so no order is placed (S7, S8, S13, S14, S16, S20, S21, S23). Planned fix after the baseline: the ACT policy note tells the model to add the best match and call preview_order. Also seen: REFUSE wording says "not safe for your diet" when the dish simply is not on any menu in the city (S5 Pune, S15 Delhi).
+
 ## Decisions log
 | Date | Decision | Where |
 |---|---|---|
