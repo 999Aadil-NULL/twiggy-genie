@@ -67,8 +67,8 @@ export default function OrdersPage() {
             <li key={order.order_id}>
               <Link href={`/orders/${order.order_id}`} className={`${card} grid grid-cols-[minmax(0,1fr)_auto_auto_20px] items-center gap-6 px-5 py-4 hover:border-paprika-dark/40`}>
                 <div className="min-w-0">
-                  <p className="truncate font-semibold">{order.restaurant.name}</p>
-                  <p className="truncate text-sm text-ink-muted">{itemsSummary(order.items)}</p>
+                  <p className="truncate font-semibold" title={order.restaurant.name}>{order.restaurant.name}</p>
+                  <p className="truncate text-sm text-ink-muted" title={itemsSummary(order.items)}>{itemsSummary(order.items)}</p>
                   <p className="text-xs text-ink-muted">{placedTime(order.placed_at)}</p>
                 </div>
                 <StatusPill status={order.status} />

@@ -58,7 +58,7 @@ export function CartPanel({ cart, onChanged }: { cart: Cart | null; onChanged: (
         </p>
       ) : (
         <>
-          <p className="mb-2 truncate font-semibold">{cart.restaurant_name}</p>
+          <p className="mb-2 truncate font-semibold" title={cart.restaurant_name ?? undefined}>{cart.restaurant_name}</p>
           <ul className="flex flex-col gap-2">
             {cart.items.map((item) => (
               <li key={item.dish_id} className="flex items-center gap-2 text-sm">
@@ -132,7 +132,7 @@ export function ActiveOrder({ order }: { order: OrderRow | null | undefined }) {
       ) : (
         <>
           <div className="mb-3 flex items-baseline justify-between gap-2 text-sm">
-            <span className="min-w-0 truncate font-semibold">{order.restaurant.name}</span>
+            <span className="min-w-0 truncate font-semibold" title={order.restaurant.name}>{order.restaurant.name}</span>
             <span className="shrink-0 font-mono">{inr(order.total)}</span>
           </div>
           <OrderStepper status={current.status} timeline={current.timeline} />

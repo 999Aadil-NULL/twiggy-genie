@@ -119,6 +119,8 @@ describe("chat message rendering", () => {
     const message: GenieMessage = { id: "a4", role: "assistant", parts: [tool("t4", "preview_order", {}, ok(PREVIEW)), { type: "text", text: "Reply yes to place it." }] };
     const html = render(message);
     expect(html).toContain("Order preview");
+    expect(html).toContain('title="Plain Masala Dosa"'); // full name on hover when truncated
+    expect(html).toContain('title="Dosa Point"');
     expect(html).toMatch(/expires in (9:5\d|10:00)/);
     expect(html).toContain("Over your ₹500 budget");
     expect(html).toContain("Confirm order");

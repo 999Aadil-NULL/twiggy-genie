@@ -68,7 +68,7 @@ export default function OrderDetailPage() {
       </Link>
       <div className="mb-6 flex items-start justify-between gap-6">
         <div className="min-w-0">
-          <h1 className="truncate">{order.restaurant.name}</h1>
+          <h1 className="truncate" title={order.restaurant.name}>{order.restaurant.name}</h1>
           <p className="font-mono text-xs text-ink-muted">{order.order_id} · placed {placedTime(order.placed_at)}</p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
@@ -97,7 +97,7 @@ export default function OrderDetailPage() {
           <ul className="flex flex-col gap-2 text-sm">
             {order.items.map((item) => (
               <li key={item.dish_id} className="flex justify-between gap-4">
-                <span className="min-w-0 truncate"><span className="font-mono text-ink-muted">{item.quantity}×</span> {item.name}</span>
+                <span className="min-w-0 truncate" title={item.name}><span className="font-mono text-ink-muted">{item.quantity}×</span> {item.name}</span>
                 <span className="font-mono">{inr(item.line_total)}</span>
               </li>
             ))}
