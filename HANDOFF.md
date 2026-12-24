@@ -1,6 +1,6 @@
 # HANDOFF.md: live project state
 
-_Last updated: 24 Dec 2026 (Part A follow-ups and M5 Genie done and pushed; §12 manual check partly blocked by free-tier quota)_
+_Last updated: 24 Dec 2026 (Part A delivery area / thrift and M6 evals done; post-fix eval rerun partial, resume command below)_
 
 ## Done
 - Research and spec: `RESEARCH.md`, `MASTER_GUIDE.md`, `CLAUDE.md`, `PROMPTS.md`.
@@ -98,11 +98,14 @@ _Last updated: 24 Dec 2026 (Part A follow-ups and M5 Genie done and pushed; §12
     - `openrouter:google/gemma-4-31b-it:free`: 429 "Provider returned error", upstream Google AI Studio shared-pool rate limit; no retry-after given.
     - `groq:openai/gpt-oss-20b` also once returned 400 `json_validate_failed` (it echoed the schema instead of filling it); hence the frame retry.
 
-- **24 Dec, second session (Part A + M6, in progress):**
-  - A1 delivery area (`a3f02b4`), A2 `target_type` approved (`b854e30`), A3 quota thrift (`2a37bd9`): see the decisions log. Pushed.
-  - M6 tooling (`d4f9a25`): `scripts/eval.ts` (same `genie.ts` headless via `lib/agent/headless.ts`, scripted user, DB-state scoring in `lib/eval/score.ts` + `lib/eval/db.ts`, `--from/--to`, `--resume`, `--k`, `EVAL_RPM` throttle, provider + latency per LLM call, partial results after every intent, clean stop on quota with the resume command), `lib/eval/summary.ts` → `evals/summary.md`, `scripts/intents.extra.json` (14 extras: §12.7 both confirm steps, 8, 9, 10, 10b/R007, 11, 12, 13 ×2, 14 via chat, cross-city, quantity 0 and 50, Hinglish), `evals/prices.json`.
-  - First eval failure found on S1 (`evals/results-before-city-fix.json`): the model passed `city: "Delhi"` for a Bengaluru user → OUT_OF_DELIVERY_AREA → Genie told the user to "update the city to Bengaluru". Fix `c21d6f9`: Genie's notes state the profile city; the `city` field says "leave this out". S1 then passed in the baseline.
-  - **Baseline running** (`evals/results-baseline.json`, localhost, test branch): at 23/39 recorded, 12 pass, 0 constraint violations. Main failure pattern so far: on a specific orderable request Genie lists options instead of adding the best match and previewing, so no order is placed (S7, S8, S13, S14, S16, S20, S21, S23). Planned fix after the baseline: the ACT policy note tells the model to add the best match and call preview_order. Also seen: REFUSE wording says "not safe for your diet" when the dish simply is not on any menu in the city (S5 Pune, S15 Delhi).
+- **24 Dec, second session (Part A + M6):**
+  - A1 delivery area (`a3f02b4`), A2 `target_type` approved (`b854e30`), A3 quota thrift (`2a37bd9`): see the decisions log.
+  - M6 tooling (`d4f9a25`, `ecad2ab`, `1fa79aa`, `ab59071`): `scripts/eval.ts` runs the same `genie.ts` headless (`lib/agent/headless.ts`) with a scripted user, scores from DB state (`lib/eval/score.ts`, `lib/eval/db.ts`), supports `--from/--to`, `--resume`, `--k`, `--rerun-failed`, `EVAL_RPM`, records provider + latency per LLM call, writes partial results after every intent and stops cleanly on quota with the resume command. `lib/eval/summary.ts` → `evals/summary.md` (baseline and post-fix shown separately); `pnpm eval:summary` rebuilds it from the results files. `scripts/intents.extra.json`: 14 extras. `evals/prices.json`: Groq list prices from console.groq.com/docs/models; Gemini has none, so its intents get tokens only.
+  - Fixes from the evals: S1 invented city (`c21d6f9`); ACT now means "add the single best safe match within max_total/max_eta and preview, never place" (`6bd2642`); search returns `excluded_counts` + `empty_reason` and REFUSE states that reason (`e2e16dc`, `6bd2642`). Unit tests: `tests/search-reasons.test.ts` (S5 Pune paneer biryani, S15 Delhi chicken biryani → NO_MATCH_IN_CITY; DIET, ALLERGEN, CLOSED, OVER_PRICE), `tests/policy.test.ts`.
+  - **Eval numbers (localhost, test branch), honest and partial:**
+    - Baseline `evals/results-baseline.json`: **25/36 pass, 0 constraint violations**, 36 of 39 recorded (X12–X14 not reached: every provider ran out of quota). Avg 1.6 tool calls and 4.9 LLM calls per intent; latency per intent p50 24.5 s / p95 151.6 s. Provider response time p50: gpt-oss-120b 0.3 s, gpt-oss-20b 0.4 s, qwen3.8-27b 0.8 s, gemini-3.5-flash 16.2 s. Tokens 376k in / 23k out; ≈ $0.077 estimate at Groq list price for the 26 intents served only by priced models; $0 paid.
+    - Post-fix rerun `evals/results-postfix.json` (baseline failures + never-run intents, on the fixed code): at the time of writing S5, S7, S8, S13 PASS, S9 FAIL (5 of 14). After-fixes total so far: **29/36** if counted like `evals/summary.md` (baseline passes + reruns). Latency here is inflated by quota waits (EVAL_RPM=2, 60 s retry-after waits); provider response times are unaffected.
+    - The rerun was still running when this was written; it stops by itself on quota. Then rebuild the summary with `pnpm eval:summary evals/results-baseline.json evals/results-postfix.json` and commit the two files.
 
 ## Decisions log
 | Date | Decision | Where |
@@ -141,21 +144,35 @@ _Last updated: 24 Dec 2026 (Part A follow-ups and M5 Genie done and pushed; §12
 | 24 Dec | No `@ai-sdk/react` (not in §2): chat hook built on `ai` stream helpers | `app/(app)/chat/use-genie-chat.ts` |
 | 24 Dec | **Human:** delivery area = profile city only. `search_restaurants` with another `city`, `add_to_cart` of a dish from another city, and preview/place of a cart from another city → `OUT_OF_DELIVERY_AREA` (409) with a "change the city in your profile" hint | `lib/commerce/delivery-area.ts` |
 | 24 Dec | **Human:** quota thrift. No intent-frame LLM call for an explicit yes / Confirm button (since M5) or a short track/cancel request matched by `ruleFrame` (≤ 8 words, "my/the order", no negation). Tool outputs the model sees are trimmed (`lib/agent/trim.ts`): search ≤ 3 dishes per restaurant, menu ≤ 25 dishes, null fields dropped. Also dropped from Genie's view: `untrusted_description` (CLAUDE.md: never put descriptions in prompts; `content_flagged` stays). Measured with a scripted fake LLM (`tests/genie-calls.test.ts`, 3 conversations, 10 turns): **2.90 → 2.60 LLM calls per turn** (3.20 with no skipping at all) | `lib/agent/policy.ts`, `lib/agent/genie.ts` |
+| 24 Dec | **Human:** Genie's model never sees `untrusted_description` (approved) | `lib/agent/trim.ts` |
+| 24 Dec | **Human:** policy ACT on a new order → note tells the model to add the single best safe match (respecting max_total/max_eta) and call preview_order, never place | `lib/agent/policy.ts` |
+| 24 Dec | **Human:** search returns `excluded_counts {no_match_in_city, closed, diet, allergen, over_price, over_eta, other_filters}` (each dish counted once, first reason wins; `other_filters` = spice/rating, added so counts add up) and `empty_reason {code, message}` when no dish matches every query word; Genie states that reason as given | `lib/commerce/search-reasons.ts` |
+| 24 Dec | Eval scoring: an intent passes when every check passes; intents whose keys only constrain an order also need a placed order (`order_placed`). Extra keys for intents.extra.json defined in `lib/eval/score.ts`. Scripted user: "yes" on a preview, "yes, place the ₹X order" when the ₹2,000 ack is needed, "yes, please show me the preview" when something is in the cart, else `sim_answer` or the §13 neutral answer; refuse/ask/not-found/closed/cross-city intents end after the first reply. No LLM judge (quota) | `lib/eval/score.ts`, `scripts/eval.ts` |
+| 24 Dec | **Human:** post-fix eval = rerun only baseline failures (plus intents the baseline never reached, on the fixed code; they are not added to the baseline); summary shows both runs | `scripts/eval.ts`, `lib/eval/summary.ts` |
+| 24 Dec | **Human:** cost = estimate at Groq list price (console.groq.com/docs/models), clearly labelled; Gemini has no documented price, so tokens only | `evals/prices.json` |
+| 24 Dec | The eval waits out a retry-after up to 60 s (`LLM_MAX_RETRY_WAIT_MS`); chat keeps 8 s. Per-minute token limits (Groq 8k TPM) otherwise dropped a working provider | `lib/agent/model.ts`, `scripts/eval.ts` |
 | 23 Dec | Conflict errors (closed, diet, allergen, mismatch) use HTTP 409 | `lib/commerce/cart.ts` |
 | 23 Dec | `typecheck` = `next typegen && tsc --noEmit` (route types such as `LayoutProps` are generated) | `package.json` |
 | 23 Dec | esbuild allowed to run its install script (`pnpm-workspace.yaml` `allowBuilds`); needed by tsx/drizzle-kit/vitest | `pnpm-workspace.yaml` |
 
 ## Next exact step
-Human: on Vercel set `LLM_CHAIN` (working ids below) and `APP_URL` = the public production domain (not a protected `*-<hash>.vercel.app` preview URL), redeploy, and check one Genie order end to end on the live URL. When free quota is back, rerun the pending §12 cases (7, then 3, 4, 6, 8, 10b, 11, 12, 13) on the final build and update the table above. Then run **Prompt 7 (M6 evals)** from `PROMPTS.md`.
+When free quota is back (Groq daily request windows roll over 24 h; Gemini resets at midnight Pacific ≈ 13:30 IST), finish the post-fix eval on the same dev setup (server on the test branch):
+`EVAL_RPM=2 pnpm eval --base-url http://localhost:3000 --n 25 --extra --test --rerun-failed evals/results-baseline.json --resume evals/results-postfix.json`
+then `pnpm eval:summary evals/results-baseline.json evals/results-postfix.json`, update the "Eval numbers" bullet and the failure log rows marked "pending", and commit both results files. Then run **Prompt 8 (M7)** from `PROMPTS.md`.
 
 ## Open questions
-- `LLM_CHAIN` is not in `.env.local` on disk; local runs used `groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b,google:gemini-3.5-flash,groq:openai/gpt-oss-120b,openrouter:google/gemma-4-31b-it:free`. Groq models are fast (< 1 s); `gemini-3.5-flash` takes ~20 s per call and has 20 requests/day; `gemini-2.5-flash` is retired. Confirm the chain order.
-- Free-tier quotas (Gemini 20/day, Groq 100 requests/day per model) are tight for evals (`--n 25` uses several calls per intent). The eval run may need to be spread over a day.
+- S9/S16/S23 "jain food, gluten free": the frame has no target and no budget, so the policy ASKs, and the model then wastes its 8 steps on malformed searches (`restaurant_name: "gluten free"`, `diet: "gluten_free"`) although Delhi has 82 safe dishes. Should a diet/allergen-only request count as enough signal to ACT (spec §9.3 says ASK when there is no target and no max_total/cuisine signal)?
+- Free tiers allow roughly one full baseline per day (Groq 100 requests/day per model, 8k tokens/min; Gemini 20/day). A Genie step with all 11 tool schemas is several thousand tokens, so Groq's per-minute token limit, not the daily one, is what slows runs. Trimming tool schemas per turn would help; not done (not asked).
+- Production still needs `LLM_CHAIN` and the public `APP_URL` on Vercel (see the M5 note above).
 - Local only: the router's DNS (192.168.29.1) intermittently fails to resolve `*.neon.tech`; tests/dev were run with a local preload resolving via 8.8.8.8. Not committed; switch DNS or retry if `getaddrinfo ENOTFOUND` appears.
 
 ## Eval failure log (for the walkthrough)
 | Date | Intent | Failure | Root cause | Fix | Before → after |
 |---|---|---|---|---|---|
+| 24 Dec | S1 "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian" (Bengaluru) | Searched `city: "Delhi"` → OUT_OF_DELIVERY_AREA; Genie told the user to "update the profile city to Bengaluru" (it already was); no order | The model didn't know the profile city; the field only said "defaults to the profile city" | `c21d6f9`: each turn's notes state the user's city and say never pass `city`; field text "Leave this out" | FAIL (`evals/results-before-city-fix.json`) → PASS in the baseline (preview → yes → order, 55 s) |
+| 24 Dec | **Worst:** S7, S8, S13, S14, S20, S21 and similar ordering intents | No order placed: Genie listed options or asked "which one?" instead of acting (10 of 11 baseline failures had `order_placed: no order placed`) | Policy ACT only passed the matches; nothing told the model that ACT means add + preview | `6bd2642`: ACT note says "do not ask which one; add the single best safe match within max_total/max_eta (quantity N), call preview_order, never place" | Baseline: those intents FAIL → post-fix S7, S8, S13 PASS; S14, S20, S21 pending (quota) |
+| 24 Dec | S5 "order 10 paneer biryanis for the office" (Pune), S15 "chicken biryani for two" (Delhi) | REFUSE with the wrong reason ("not safe for your diet/allergens"); S5 never reached the ₹2,000 check | Neither dish is on any menu in that city; the REFUSE note assumed "unsafe" | `e2e16dc` + `6bd2642`: search `excluded_counts` / `empty_reason`; REFUSE states it | S5 FAIL → PASS: "No dish matching "paneer biryani" is on any menu in Pune", then 10 × Kadai Paneer ₹2,280, plain "yes" refused (HIGH_VALUE_ACK_REQUIRED: the guard forced `high_value_ack:false` although the model sent true), placed after "yes, place the ₹2280 order". S15 pending |
+| 24 Dec | S9 "jain food, gluten free" (Delhi) | Still FAIL after the fixes: no order | ASK path (no target, no budget) + the model misuses `restaurant_name`/`diet` until the 8-step limit | Not fixed (open question above) | FAIL → FAIL |
 
 ## Commands
 See CLAUDE.md "Commands".
