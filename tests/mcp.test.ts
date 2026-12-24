@@ -84,12 +84,13 @@ describe.skipIf(!process.env.DATABASE_URL)("/mcp route (M4)", async () => {
     clientInfo: { name: "vitest", version: "1" },
   };
 
-  it("answers 401 with WWW-Authenticate: Bearer when the token is missing or invalid", async () => {
+  it("answers 401 with a plain Bearer challenge (no OAuth metadata) when the token is missing or invalid", async () => {
     const attempts: Record<string, string>[] = [{}, { authorization: "Bearer tg_not_a_real_token" }];
     for (const headers of attempts) {
       const response = await route.POST(rpc("initialize", LEGACY_INIT, headers));
       expect(response.status).toBe(401);
-      expect(response.headers.get("www-authenticate")).toMatch(/^Bearer/);
+      expect(response.headers.get("www-authenticate")).toBe('Bearer realm="twiggy"');
+      expect((await response.json()).error.code).toBe("UNAUTHORIZED");
     }
   });
 
