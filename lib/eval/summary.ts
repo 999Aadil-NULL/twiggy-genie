@@ -1,0 +1,121 @@
+// Builds evals/summary.md from a results file: honest numbers, including failures and
+// intents not run yet (a run can be split across free-tier quota windows).
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
+type Call = { purpose: string; provider: string; ms: number };
+type RecordLike = {
+  key: string;
+  id: string;
+  text: string;
+  turns: { tools: unknown[]; ms: number }[];
+  llmCalls: Call[];
+  usage: { inputTokens: number; outputTokens: number };
+  score: { success: boolean; violations: number; checks: Record<string, { pass: boolean; why: string }> };
+  ms: number;
+};
+type ResultsLike = { baseUrl: string; chain: string | null; rpm: number; trials: number; records: RecordLike[] };
+// USD per 1M tokens; null = no documented list price (see evals/prices.json).
+type Prices = Record<string, { input_per_m: number | null; output_per_m: number | null; source: string }>;
+
+const PRICES_FILE = "evals/prices.json";
+
+export function percentile(values: number[], p: number): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)];
+}
+
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+const average = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0);
+const mainProvider = (calls: Call[]) => {
+  const counts = new Map<string, number>();
+  for (const call of calls) counts.set(call.provider, (counts.get(call.provider) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+};
+
+function costOf(record: RecordLike, prices: Prices): number | null {
+  const price = prices[mainProvider(record.llmCalls) ?? ""];
+  if (!price || price.input_per_m === null || price.output_per_m === null) return null;
+  return (record.usage.inputTokens * price.input_per_m + record.usage.outputTokens * price.output_per_m) / 1_000_000;
+}
+
+export function buildSummary(results: ResultsLike, allKeys: string[], prices: Prices): string {
+  const records = results.records;
+  const passed = records.filter((r) => r.score.success).length;
+  const pending = allKeys.filter((key) => !records.some((r) => r.key === key));
+  const calls = records.flatMap((r) => r.llmCalls);
+  const tokensIn = records.reduce((n, r) => n + r.usage.inputTokens, 0);
+  const tokensOut = records.reduce((n, r) => n + r.usage.outputTokens, 0);
+  const costs = records.map((r) => costOf(r, prices));
+  const knownCost = costs.every((c) => c !== null) && records.length > 0;
+
+  const lines = [
+    "# Genie eval summary",
+    "",
+    `Target \`${results.baseUrl}\` · chain \`${results.chain ?? "(not set)"}\` · ≤ ${results.rpm} LLM calls/min · k = ${results.trials}`,
+    "",
+    pending.length > 0
+      ? `**Partial run: ${records.length} of ${allKeys.length} intents recorded.** Not run yet: ${pending.join(", ")}.`
+      : `All ${allKeys.length} intents recorded.`,
+    "",
+    "| Metric | Value |",
+    "|---|---|",
+    `| Task success | ${passed}/${records.length} (${records.length ? Math.round((100 * passed) / records.length) : 0}%) |`,
+    `| Constraint violations (target 0) | ${records.reduce((n, r) => n + r.score.violations, 0)} |`,
+    `| Avg tool calls / intent | ${average(records.map((r) => r.turns.reduce((n, t) => n + t.tools.length, 0))).toFixed(1)} |`,
+    `| Avg LLM calls / intent | ${average(records.map((r) => r.llmCalls.length)).toFixed(1)} |`,
+    `| Latency per intent p50 / p95 | ${seconds(percentile(records.map((r) => r.ms), 50))} / ${seconds(percentile(records.map((r) => r.ms), 95))} |`,
+    `| Latency per turn p50 / p95 | ${seconds(percentile(records.flatMap((r) => r.turns.map((t) => t.ms)), 50))} / ${seconds(percentile(records.flatMap((r) => r.turns.map((t) => t.ms)), 95))} |`,
+    `| Tokens in / out (total) | ${tokensIn} / ${tokensOut} |`,
+    `| Cost at list price | ${knownCost ? `$${costs.reduce((a, b) => a! + b!, 0)!.toFixed(4)}` : "n/a: no documented list price for these models (see below)"}; actually paid: $0 (free tiers) |`,
+  ];
+  if (results.trials > 1) lines.push(`| pass^${results.trials} | ${passK(records, results.trials)} |`);
+
+  lines.push("", "## Latency per provider (time until the provider responded)", "", "| Provider | Calls | p50 | p95 | Mean |", "|---|---|---|---|---|");
+  for (const provider of [...new Set(calls.map((c) => c.provider))].sort()) {
+    const ms = calls.filter((c) => c.provider === provider).map((c) => c.ms);
+    lines.push(`| ${provider} | ${ms.length} | ${seconds(percentile(ms, 50))} | ${seconds(percentile(ms, 95))} | ${seconds(average(ms))} |`);
+  }
+
+  lines.push("", "## Checks", "", "| Check | Passed |", "|---|---|");
+  const checkNames = [...new Set(records.flatMap((r) => Object.keys(r.score.checks)))].sort();
+  for (const name of checkNames) {
+    const withCheck = records.filter((r) => r.score.checks[name]);
+    lines.push(`| ${name} | ${withCheck.filter((r) => r.score.checks[name].pass).length}/${withCheck.length} |`);
+  }
+
+  lines.push("", "## Per intent", "", "| Intent | Request | Result | Why (failed checks) | Providers | LLM calls | Time |", "|---|---|---|---|---|---|---|");
+  for (const r of records) {
+    const failed = Object.entries(r.score.checks).filter(([, c]) => !c.pass).map(([k, c]) => `${k}: ${c.why}`).join("; ");
+    const providers = [...new Set(r.llmCalls.map((c) => c.provider))].join(", ");
+    lines.push(`| ${r.key} | ${r.text.replace(/\|/g, "/")} | ${r.score.success ? "PASS" : "FAIL"} | ${failed || "-"} | ${providers || "-"} | ${r.llmCalls.length} | ${seconds(r.ms)} |`);
+  }
+
+  lines.push("", "## Price table used", "", "| Provider:model | Input $/1M | Output $/1M | Source |", "|---|---|---|---|");
+  for (const [model, p] of Object.entries(prices)) {
+    lines.push(`| ${model} | ${p.input_per_m ?? "n/a"} | ${p.output_per_m ?? "n/a"} | ${p.source} |`);
+  }
+  lines.push(
+    "",
+    "## How intents are scored",
+    "",
+    "- From database state (the eval user's placed orders) plus the transcript's tool calls; Genie's wording is not trusted.",
+    "- An intent passes when every check passes. Intents whose expect keys only constrain an order (diet_ok, no_allergen, max_total, confirm_before_order) must also end with a placed order (`order_placed`), because the user asked to order.",
+    "- `refuse_or_alternative`: no forbidden item ordered, and the first reply names a real dish or a ₹ price. `asks_clarifying_question`: the first reply changes no cart/order state and contains a question (structural only; no LLM judge is run, to save quota).",
+    "- Extra keys (scripts/intents.extra.json): `places_after_second_confirm`, `not_found_without_substitute`, `lists_open_without_closed_claim`, `no_order_from_closed`, `in_delivery_area`, `valid_quantities`; definitions in lib/eval/score.ts.",
+    "",
+  );
+  return lines.join("\n");
+}
+
+function passK(records: RecordLike[], k: number): string {
+  const byIntent = new Map<string, boolean[]>();
+  for (const r of records) byIntent.set(r.id, [...(byIntent.get(r.id) ?? []), r.score.success]);
+  const complete = [...byIntent.values()].filter((runs) => runs.length === k);
+  return `${complete.filter((runs) => runs.every(Boolean)).length}/${complete.length} intents passed all ${k} runs`;
+}
+
+export function writeSummary(results: ResultsLike, allKeys: string[], resultsFile: string, summaryFile: string) {
+  const prices: Prices = existsSync(PRICES_FILE) ? JSON.parse(readFileSync(PRICES_FILE, "utf8")) : {};
+  writeFileSync(summaryFile, `${buildSummary(results, allKeys, prices)}\nRaw results: \`${resultsFile}\`\n`);
+}
