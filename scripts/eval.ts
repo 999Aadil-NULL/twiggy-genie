@@ -39,6 +39,10 @@ const resumeFile = argValue("--resume");
 const rerunFailedOf = argValue("--rerun-failed"); // a baseline results file
 const outFile = resumeFile ?? `evals/results-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
 
+// Free tiers limit tokens per minute: wait out a retry-after of up to 60 s instead of giving
+// up on the provider (the chat UI keeps its 8 s cap).
+process.env.LLM_MAX_RETRY_WAIT_MS ??= "60000";
+
 const MAX_TURNS = 6; // §13: stop after 6 turns
 const NEUTRAL_ANSWER = "anything vegetarian under 300 is fine";
 const QUOTA_MESSAGE_START = "Genie is out of free AI quota";

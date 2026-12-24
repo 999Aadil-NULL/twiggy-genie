@@ -47,6 +47,8 @@ describe("retryDelayMs", () => {
     expect(retryDelayMs(apiError(429, { "retry-after": "1" }))).toBe(1000);
     expect(retryDelayMs(apiError(429, { "retry-after": "60" }))).toBeNull();
     expect(retryDelayMs(apiError(429))).toBe(2000);
+    // The eval raises the cap, so a per-minute limit's 60 s retry-after is waited out.
+    expect(retryDelayMs(apiError(429, { "retry-after": "60" }), 60_000)).toBe(60_000);
   });
 });
 

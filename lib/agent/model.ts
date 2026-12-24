@@ -76,12 +76,12 @@ export function isUnavailableError(error: unknown): boolean {
 }
 
 // How long to wait before the single retry; null = don't retry (wait too long).
-export function retryDelayMs(error: unknown): number | null {
+export function retryDelayMs(error: unknown, maxWaitMs = MAX_RETRY_WAIT_MS): number | null {
   const header = APICallError.isInstance(error) ? error.responseHeaders?.["retry-after"] : undefined;
   if (header === undefined) return DEFAULT_RETRY_WAIT_MS;
   const seconds = Number(header);
   const waitMs = Number.isFinite(seconds) ? seconds * 1000 : new Date(header).getTime() - Date.now();
-  if (!Number.isFinite(waitMs) || waitMs > MAX_RETRY_WAIT_MS) return null;
+  if (!Number.isFinite(waitMs) || waitMs > maxWaitMs) return null;
   return Math.max(0, waitMs);
 }
 
@@ -94,6 +94,9 @@ type FallbackOptions = {
   // request so later steps skip them instead of waiting on another failed retry.
   exhausted?: Set<string>;
   sleep?: (ms: number) => Promise<void>;
+  // Longest retry-after worth waiting for. Chat keeps the 8 s default; the eval script raises
+  // it (LLM_MAX_RETRY_WAIT_MS) so a per-minute token limit means "wait", not "exhausted".
+  maxRetryWaitMs?: number;
 };
 
 export function createFallbackModel(chain: ChainEntry[], options: FallbackOptions = {}): Model {
@@ -129,7 +132,7 @@ export function createFallbackModel(chain: ChainEntry[], options: FallbackOption
             break;
           }
           if (!isQuotaError(error)) throw error; // a real bug (bad request etc.): surface it
-          const wait = attempt === 1 ? retryDelayMs(error) : null;
+          const wait = attempt === 1 ? retryDelayMs(error, options.maxRetryWaitMs) : null;
           console.warn(`[genie] ${entry.label} quota error; ${wait === null ? "next provider" : `retry in ${wait} ms`}`);
           if (wait === null) {
             exhausted.add(entry.label); // "then move to the next provider for that request" (§2)
@@ -154,5 +157,6 @@ export function createFallbackModel(chain: ChainEntry[], options: FallbackOption
 
 // The chain from env, as one model. Throws a clear error when LLM_CHAIN is missing.
 export function getModel(onServed?: (label: string, ms: number) => void, exhausted?: Set<string>): Model {
-  return createFallbackModel(parseChain(process.env.LLM_CHAIN), { onServed, exhausted });
+  const maxRetryWaitMs = Number(process.env.LLM_MAX_RETRY_WAIT_MS) || undefined;
+  return createFallbackModel(parseChain(process.env.LLM_CHAIN), { onServed, exhausted, maxRetryWaitMs });
 }
