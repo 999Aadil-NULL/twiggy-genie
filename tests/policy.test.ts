@@ -42,7 +42,7 @@ describe("decide (§9.3)", () => {
       frame({ target: "paneer biryani", target_type: "dish", quantity: 10 }),
       facts({ targetSearch: { exactMatch: true, alternatives: [], matches: ["Paneer Biryani (D0685) at Urban Express 28 (R028), ₹272"] } }),
     );
-    expect(decision).toEqual({ action: "ACT", matches: ["Paneer Biryani (D0685) at Urban Express 28 (R028), ₹272"] });
+    expect(decision).toMatchObject({ action: "ACT", matches: ["Paneer Biryani (D0685) at Urban Express 28 (R028), ₹272"] });
     expect(policyNote(decision)).toContain("D0685");
   });
 
@@ -174,5 +174,52 @@ describe("ruleFrame (quota thrift: no LLM call for plain track/cancel)", () => {
 
   it("a rule frame always leads to ACT (tools decide; cancel still asks first per its tool description)", () => {
     expect(decide(ruleFrame("cancel my order")!, { cartItemCount: 0, quickOptions: [] })).toEqual({ action: "ACT" });
+  });
+});
+
+describe("ACT on a new order (eval fix: act, don't list)", () => {
+  it("tells the model to add one best match within the limits and preview, never place", () => {
+    const decision = decide(
+      frame({ target: "paneer biryani", target_type: "dish", quantity: 2, max_total: 600, max_eta: 40 }),
+      facts({ targetSearch: { exactMatch: true, alternatives: [], matches: ["Paneer Biryani (D0685) at Urban Express 28 (R028), ₹272"] } }),
+    );
+    expect(decision).toMatchObject({ action: "ACT", order: { quantity: 2, maxTotal: 600, maxEta: 40 } });
+    const note = policyNote(decision);
+    expect(note).toMatch(/do not ask which one/i);
+    expect(note).toContain("D0685");
+    expect(note).toContain("quantity 2");
+    expect(note).toContain("at most ₹600");
+    expect(note).toContain("at most 40 min");
+    expect(note).toMatch(/call preview_order/);
+    expect(note).toMatch(/Never call place_order/);
+  });
+
+  it("with only constraints (no named dish) it searches with them and takes the top result", () => {
+    const note = policyNote(decide(frame({ max_total: 300 }), facts()));
+    expect(note).toMatch(/search_restaurants with the user's constraints/);
+    expect(note).toContain("quantity 1");
+  });
+
+  it("track/cancel/chitchat stay plain ACT with no order instruction", () => {
+    expect(policyNote(decide(frame({ kind: "track" }), facts()))).toBe("Policy: ACT. Use the tools to do what the user asked.");
+  });
+});
+
+describe("REFUSE states the reason from search data (eval S5/S15 fix)", () => {
+  it("passes the server's empty_reason through and tells the model to state only that", () => {
+    const decision = decide(
+      frame({ target: "paneer biryani", target_type: "dish" }),
+      facts({ targetSearch: { exactMatch: false, alternatives: ["Kadai Paneer at Masala Kitchen 17 (₹228)"], reason: 'No dish matching "paneer biryani" is on any menu in Pune.' } }),
+    );
+    expect(decision).toMatchObject({ action: "REFUSE", reason: 'No dish matching "paneer biryani" is on any menu in Pune.' });
+    const note = policyNote(decision);
+    expect(note).toContain("is on any menu in Pune");
+    expect(note).toMatch(/don't add other reasons/);
+    expect(note).not.toMatch(/diet and allergens/);
+  });
+
+  it("without a reason it falls back to the diet/allergen wording", () => {
+    const note = policyNote(decide(frame({ target: "prawn curry", target_type: "dish" }), facts({ targetSearch: { exactMatch: false, alternatives: [] } })));
+    expect(note).toMatch(/diet and allergens/);
   });
 });

@@ -56,7 +56,8 @@ export type PolicyFacts = {
   restaurant?: { found: boolean; closestNames: string[] };
   // search_restaurants with query = target (only for dish/cuisine targets)
   // matches: safe dishes containing every word of the target, with ids, for the ACT note.
-  targetSearch?: { exactMatch: boolean; alternatives: string[]; matches?: string[] };
+  // reason: the server's empty_reason message (why nothing matches), stated to the user as-is.
+  targetSearch?: { exactMatch: boolean; alternatives: string[]; matches?: string[]; reason?: string };
   // a quick safe search with no query: options to offer when asking or refusing
   quickOptions: string[];
 };
@@ -65,8 +66,11 @@ export type Decision =
   | { action: "ASK"; about: "what_to_order"; options: string[] }
   | { action: "ASK"; about: "empty_cart" }
   | { action: "NOT_FOUND"; name: string; closestNames: string[]; options: string[] }
-  | { action: "REFUSE"; item: string; options: string[] }
-  | { action: "ACT"; matches?: string[] };
+  | { action: "REFUSE"; item: string; options: string[]; reason?: string }
+  // order: set for a new order, so the main loop is told to act (add + preview), not to list.
+  | { action: "ACT"; matches?: string[]; order?: OrderAsk };
+
+export type OrderAsk = { quantity: number | null; maxTotal: number | null; maxEta: number | null };
 
 export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
   const frame = normaliseFrame(rawFrame);
@@ -94,12 +98,14 @@ export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
   // The named dish/cuisine has no safe match (soy + Chinese, shellfish + prawn curry, ...).
   if (frame.target && facts.targetSearch && !facts.targetSearch.exactMatch) {
     const options = facts.targetSearch.alternatives.length > 0 ? facts.targetSearch.alternatives : facts.quickOptions;
-    return { action: "REFUSE", item: frame.target, options };
+    const reason = facts.targetSearch.reason;
+    return reason ? { action: "REFUSE", item: frame.target, options, reason } : { action: "REFUSE", item: frame.target, options };
   }
 
   // Hand the exact safe matches to the main loop, so it doesn't re-search with worse filters.
   const matches = facts.targetSearch?.matches ?? [];
-  return matches.length > 0 ? { action: "ACT", matches } : { action: "ACT" };
+  const order: OrderAsk = { quantity: frame.quantity, maxTotal: frame.max_total, maxEta: frame.max_eta };
+  return matches.length > 0 ? { action: "ACT", matches, order } : { action: "ACT", order };
 }
 
 // "Add one Jeera Rice from X" names a new dish: that is an order, not an edit of the cart,
@@ -139,14 +145,35 @@ export function policyNote(decision: Decision): string {
       );
     case "REFUSE":
       return (
-        `Policy: REFUSE. "${decision.item}" is not available safely for this user's diet and allergens. ` +
-        `Say so briefly and offer these safe alternatives instead: ${list(decision.options)}. Never add "${decision.item}".`
+        // The reason comes from search data (excluded_counts), so Genie never guesses "not safe"
+        // for a dish that simply isn't sold in the city (eval S5/S15).
+        `Policy: REFUSE. "${decision.item}" can't be ordered. Reason (state it as given, don't add other reasons): ` +
+        `${decision.reason ?? "no dish matching it is safe for this user's diet and allergens"} ` +
+        `Offer these safe alternatives instead: ${list(decision.options)}. Never add "${decision.item}".`
       );
     case "ACT":
-      return decision.matches
-        ? `Policy: ACT. Safe dishes that match the request exactly (use these ids): ${list(decision.matches)}.`
-        : "Policy: ACT. Use the tools to do what the user asked.";
+      if (decision.order) return actOnOrderNote(decision.order, decision.matches);
+      return "Policy: ACT. Use the tools to do what the user asked.";
   }
+}
+
+// Eval baseline: told only "here are the matches", models listed options and asked "which
+// one?", so no order was ever previewed. ACT means act: one best match, then the preview.
+function actOnOrderNote(order: OrderAsk, matches?: string[]): string {
+  const limits = [
+    order.maxTotal !== null ? `the whole order totals at most ₹${order.maxTotal}` : null,
+    order.maxEta !== null ? `the ETA is at most ${order.maxEta} min (use max_eta_minutes)` : null,
+  ].filter(Boolean);
+  const source = matches && matches.length > 0
+    ? `from these safe matches (ids included): ${matches.join("; ")}`
+    : "from search_restaurants with the user's constraints (max_price, max_eta_minutes, spice), taking the top result";
+  return (
+    "Policy: ACT (new order). Do it now; do not ask which one and do not just list options. " +
+    `Pick the single best safe match ${source}` +
+    (limits.length > 0 ? `, such that ${limits.join(" and ")}` : "") +
+    `. Add it with add_to_cart (quantity ${order.quantity ?? 1}), then call preview_order and show the preview. ` +
+    "Never call place_order this turn: wait for the user's yes."
+  );
 }
 
 // ---- Tool withholding (§9.2): which MCP tools the model may see this turn ----
