@@ -8,6 +8,8 @@
 //   --rerun-failed evals/results-baseline.json --resume evals/results-postfix.json
 //                rerun only the intents that failed in that baseline, plus any it never ran
 //                (they run on the fixed code, so they are not added to the baseline)
+//   --redo S9#1  rerun these keys although the results file has them: the old record moves to
+//                `superseded` (once, so the same resume command can be repeated safely)
 //   --test       score against DATABASE_URL_TEST (when the server runs on the test branch)
 //   EVAL_RPM=6   at most 6 LLM calls per minute (free-tier limits)
 //
@@ -19,6 +21,7 @@ import type { GenieMessage } from "../lib/agent/genie";
 import type { HeadlessTurn } from "../lib/agent/headless";
 import type { Model } from "../lib/agent/model";
 import type { Expect, Score, TranscriptTurn } from "../lib/eval/score";
+import { supersede } from "../lib/eval/redo";
 
 // ---- Command line ----
 
@@ -37,6 +40,7 @@ const to = Number(argValue("--to") ?? Number.MAX_SAFE_INTEGER);
 const rpm = Number(process.env.EVAL_RPM ?? 6);
 const resumeFile = argValue("--resume");
 const rerunFailedOf = argValue("--rerun-failed"); // a baseline results file
+const redoKeys = (argValue("--redo") ?? "").split(",").filter(Boolean);
 const outFile = resumeFile ?? `evals/results-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
 
 // Free tiers limit tokens per minute: wait out a retry-after of up to 60 s instead of giving
@@ -87,7 +91,15 @@ type IntentRecord = {
   ms: number;
   finishedAt: string;
 };
-type Results = { baseUrl: string; chain: string | null; rpm: number; trials: number; records: IntentRecord[] };
+type SupersededRecord = IntentRecord & { supersededAt: string };
+type Results = {
+  baseUrl: string;
+  chain: string | null;
+  rpm: number;
+  trials: number;
+  records: IntentRecord[];
+  superseded?: SupersededRecord[]; // records replaced by a --redo run, kept for the summary
+};
 
 function loadResults(): Results {
   if (existsSync(outFile)) return JSON.parse(readFileSync(outFile, "utf8"));
@@ -236,10 +248,19 @@ async function loadDeps() {
   };
 }
 
+// --redo: the old record moves to `superseded` (lib/eval/redo.ts) and the intent runs again.
+function redo(results: Results, keys: string[]) {
+  for (const record of supersede(results, keys, new Date().toISOString())) {
+    console.info(`[eval] --redo ${record.key}: earlier record (${record.score.success ? "PASS" : "FAIL"}, ${record.finishedAt}) moved to superseded`);
+  }
+  saveResults(results);
+}
+
 function resumeCommand(): string {
   const flags = [
     `--base-url ${baseUrl}`, `--n ${sampleCount}`, withExtra ? "--extra" : "", trials > 1 ? `--k ${trials}` : "",
     has("--test") ? "--test" : "", rerunFailedOf ? `--rerun-failed ${rerunFailedOf}` : "",
+    redoKeys.length ? `--redo ${redoKeys.join(",")}` : "",
   ];
   return `pnpm eval ${flags.filter(Boolean).join(" ")} --resume ${outFile}`;
 }
@@ -247,6 +268,7 @@ function resumeCommand(): string {
 async function main() {
   const deps = await loadDeps();
   const results = loadResults();
+  if (redoKeys.length) redo(results, redoKeys);
   const done = new Set(results.records.map((r) => r.key));
   const allIntents = loadIntents();
   // --rerun-failed: the intents that failed in the given baseline, or that it never ran.
