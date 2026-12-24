@@ -1,0 +1,7 @@
+{
+  "groq:openai/gpt-oss-20b": { "input_per_m": null, "output_per_m": null, "source": "not found: groq.com/pricing showed no model table when fetched 24 Dec 2026" },
+  "groq:qwen/qwen3.8-27b": { "input_per_m": null, "output_per_m": null, "source": "not found: groq.com/pricing showed no model table when fetched 24 Dec 2026" },
+  "groq:openai/gpt-oss-120b": { "input_per_m": null, "output_per_m": null, "source": "not found: groq.com/pricing showed no model table when fetched 24 Dec 2026" },
+  "google:gemini-3.5-flash": { "input_per_m": null, "output_per_m": null, "source": "not listed on aistudio.google.com/docs/pricing when fetched 24 Dec 2026" },
+  "openrouter:google/gemma-4-31b-it:free": { "input_per_m": 0, "output_per_m": 0, "source": "openrouter.ai model page: \"Google AI Studio: Free\"" }
+}
