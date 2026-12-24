@@ -14,7 +14,8 @@
     "db:push": "tsx --env-file-if-exists=.env.local scripts/db-push.ts",
     "db:seed": "tsx --env-file-if-exists=.env.local lib/db/seed.ts",
     "mcp:smoke": "tsx scripts/mcp-smoke.ts",
-    "eval": "tsx --env-file-if-exists=.env.local scripts/eval.ts"
+    "eval": "tsx --env-file-if-exists=.env.local scripts/eval.ts",
+    "eval:summary": "tsx scripts/eval-summary.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.148",
