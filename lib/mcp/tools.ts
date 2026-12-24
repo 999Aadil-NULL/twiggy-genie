@@ -84,7 +84,7 @@ const searchInput = searchArgsSchema.extend({
   cuisine: searchArgsSchema.shape.cuisine.describe(
     'A cuisine name such as "South Indian", "Chinese" or "Desserts". Put dish words in query and use spice_min for "spicy".',
   ),
-  city: searchArgsSchema.shape.city.describe("Defaults to the user's profile city."),
+  city: searchArgsSchema.shape.city.describe("Defaults to the user's profile city. Any other city returns OUT_OF_DELIVERY_AREA: we only deliver within the profile city."),
   diet: searchArgsSchema.shape.diet.describe("Can only make the profile diet stricter, never looser."),
   extra_allergens: searchArgsSchema.shape.extra_allergens.describe("Added to the profile allergens for this search."),
   max_price: searchArgsSchema.shape.max_price.describe("Maximum price per dish in ₹."),
@@ -109,7 +109,8 @@ export function registerTools(server: McpServer): void {
       description:
         "Finds open restaurants and dishes the user can safely eat. Diet and allergens from the profile are always " +
         "applied, and unsafe dishes are never returned. Results are sorted by best match, rating, then price. " +
-        "An empty result list comes with a hint on how to widen the search.",
+        "An empty result list comes with a hint on how to widen the search. Only the profile city is searchable " +
+        "(another city → OUT_OF_DELIVERY_AREA; the user must change the city in their profile).",
       inputSchema: searchInput,
       outputSchema: out.searchOutput,
       annotations: READ_ONLY,
@@ -147,7 +148,8 @@ export function registerTools(server: McpServer): void {
       title: "Add to cart",
       description:
         `${cart.ADD_TO_CART_DESCRIPTION} The dish is checked against the user's diet and allergens and the ` +
-        "restaurant must be open. A cart holds one restaurant; pass replace_cart: true only after the user agrees.",
+        "restaurant must be open and in the profile city (else OUT_OF_DELIVERY_AREA). A cart holds one restaurant; " +
+        "pass replace_cart: true only after the user agrees.",
       inputSchema: cart.addToCartArgsSchema,
       outputSchema: out.cartOutput,
       annotations: WRITES,
@@ -209,7 +211,7 @@ export function registerTools(server: McpServer): void {
       title: "Preview order",
       description:
         `${CONFIRMATION_FLOW} This tool does NOT place an order. The delivery address is always the profile address ` +
-        "and cannot be changed by any tool.",
+        "and cannot be changed by any tool. The restaurant must be in the profile city (else OUT_OF_DELIVERY_AREA).",
       inputSchema: noInput,
       outputSchema: out.previewOutput,
       annotations: WRITES,

@@ -9,6 +9,7 @@ import { cartItems, carts, confirmations, dishes, orderEvents, orders, restauran
 import { allergenConflicts, dietAllows, effectiveConstraints } from "./diet";
 import { AppError, parseInput } from "./errors";
 import { etaMinutes } from "./eta";
+import { assertInDeliveryArea } from "./delivery-area";
 import { canTakeOrders } from "./hours";
 import { getCustomer, type Customer } from "./profile";
 import type { Dish, Restaurant } from "./search";
@@ -101,6 +102,8 @@ function assertCartOrderable(cart: CurrentCart, customer: Customer): Restaurant 
     throw new AppError("CART_EMPTY", "Your cart is empty.", 409, undefined, "Add dishes with add_to_cart first.");
   }
   const restaurant = cart.restaurant;
+  // Delivery area guardrail, re-checked at preview and place: the profile city may have changed.
+  assertInDeliveryArea(restaurant.city, customer.city, restaurant.id);
   if (!canTakeOrders(restaurant)) {
     throw new AppError(
       "RESTAURANT_CLOSED",

@@ -8,6 +8,7 @@ import { cartItems, carts, dishes, restaurants } from "../db/schema";
 import { allergenConflicts, dietAllows, effectiveConstraints, type Constraints } from "./diet";
 import { AppError, alternativesHint, parseInput } from "./errors";
 import { etaMinutes } from "./eta";
+import { assertInDeliveryArea } from "./delivery-area";
 import { canTakeOrders } from "./hours";
 import { dishIdSchema, safeAlternatives } from "./menu";
 import { getCustomer } from "./profile";
@@ -173,6 +174,8 @@ export async function addToCart(userId: string, rawArgs: unknown) {
   const customer = await getCustomer(userId);
   const constraints = effectiveConstraints(customer, { extraAllergens: args.extra_allergens });
   const { dish, restaurant } = await loadDish(args.dish_id);
+  // Delivery area guardrail: a dish id from another city is refused, whatever the client says.
+  assertInDeliveryArea(restaurant.city, customer.city, restaurant.id);
   await assertDishOrderable(dish, restaurant, constraints);
 
   await getDb().transaction(async (tx) => {

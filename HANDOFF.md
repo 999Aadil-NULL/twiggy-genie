@@ -133,6 +133,7 @@ _Last updated: 24 Dec 2026 (Part A follow-ups and M5 Genie done and pushed; §12
 | 24 Dec | High-value ack only via the second-confirm button or a "yes" that repeats the amount; the server still enforces it (§6.4) | `lib/agent/policy.ts` |
 | 24 Dec | Genie's model sees each tool's `structuredContent` as JSON (default MCP client gives only `content` text) | `lib/agent/genie.ts` |
 | 24 Dec | No `@ai-sdk/react` (not in §2): chat hook built on `ai` stream helpers | `app/(app)/chat/use-genie-chat.ts` |
+| 24 Dec | **Human:** delivery area = profile city only. `search_restaurants` with another `city`, `add_to_cart` of a dish from another city, and preview/place of a cart from another city → `OUT_OF_DELIVERY_AREA` (409) with a "change the city in your profile" hint | `lib/commerce/delivery-area.ts` |
 | 23 Dec | Conflict errors (closed, diet, allergen, mismatch) use HTTP 409 | `lib/commerce/cart.ts` |
 | 23 Dec | `typecheck` = `next typegen && tsc --noEmit` (route types such as `LayoutProps` are generated) | `package.json` |
 | 23 Dec | esbuild allowed to run its install script (`pnpm-workspace.yaml` `allowBuilds`); needed by tsx/drizzle-kit/vitest | `pnpm-workspace.yaml` |
@@ -144,7 +145,6 @@ Human: on Vercel set `LLM_CHAIN` (working ids below) and `APP_URL` = the public 
 - `LLM_CHAIN` is not in `.env.local` on disk; local runs used `groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b,google:gemini-3.5-flash,groq:openai/gpt-oss-120b,openrouter:google/gemma-4-31b-it:free`. Groq models are fast (< 1 s); `gemini-3.5-flash` takes ~20 s per call and has 20 requests/day; `gemini-2.5-flash` is retired. Confirm the chain order.
 - Approve the `target_type` field added to the intent frame.
 - Free-tier quotas (Gemini 20/day, Groq 100 requests/day per model) are tight for evals (`--n 25` uses several calls per intent). The eval run may need to be spread over a day.
-- Cross-city: a model once searched Mumbai for a Hyderabad user and the server allowed the order (ETA 1934 min). The spec doesn't forbid cross-city orders (§12 extras list a "cross-city restaurant" intent). Should search/cart refuse restaurants outside the profile city?
 - Local only: the router's DNS (192.168.29.1) intermittently fails to resolve `*.neon.tech`; tests/dev were run with a local preload resolving via 8.8.8.8. Not committed; switch DNS or retry if `getaddrinfo ENOTFOUND` appears.
 
 ## Eval failure log (for the walkthrough)
