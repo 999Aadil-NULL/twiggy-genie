@@ -7,6 +7,7 @@ import {
   isExplicitConfirmation,
   isHighValueAck,
   policyNote,
+  ruleFrame,
   type IntentFrame,
   type PolicyFacts,
 } from "../lib/agent/policy";
@@ -145,5 +146,33 @@ describe("place_order withholding (§9.2)", () => {
     expect(allowedToolNames(ALL_TOOLS, { action: "ASK", about: "empty_cart" }, false).sort()).toEqual(readOnly);
     expect(allowedToolNames(ALL_TOOLS, { action: "NOT_FOUND", name: "x", closestNames: [], options: [] }, false).sort()).toEqual(readOnly);
     expect(allowedToolNames(ALL_TOOLS, { action: "REFUSE", item: "x", options: [] }, true).sort()).toEqual(readOnly);
+  });
+});
+
+describe("ruleFrame (quota thrift: no LLM call for plain track/cancel)", () => {
+  it("recognises short track and cancel requests", () => {
+    for (const text of ["where is my order", "track my order", "Where's my order?", "what's the status of my order", "order kahan hai", "track order"]) {
+      expect(ruleFrame(text)?.kind, text).toBe("track");
+    }
+    for (const text of ["cancel my order", "please cancel the order", "cancel my last order"]) {
+      expect(ruleFrame(text)?.kind, text).toBe("cancel");
+    }
+  });
+
+  it("leaves everything else to the LLM frame", () => {
+    for (const text of [
+      "order a pizza, where is the cheapest", // a new order, not tracking
+      "don't cancel my order", // negated
+      "place the order", // a confirmation, not track/cancel
+      "where is my order and also add two more dosas from the same place please", // too long, mixed
+      "something nice",
+      "",
+    ]) {
+      expect(ruleFrame(text), text).toBeNull();
+    }
+  });
+
+  it("a rule frame always leads to ACT (tools decide; cancel still asks first per its tool description)", () => {
+    expect(decide(ruleFrame("cancel my order")!, { cartItemCount: 0, quickOptions: [] })).toEqual({ action: "ACT" });
   });
 });

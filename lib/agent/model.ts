@@ -86,8 +86,9 @@ export function retryDelayMs(error: unknown): number | null {
 }
 
 type FallbackOptions = {
-  // Called with the label of the provider that served each call (one per agent step).
-  onServed?: (label: string) => void;
+  // Called with the label of the provider that served each call (one per agent step) and
+  // the ms until it responded (for a stream: until the stream started).
+  onServed?: (label: string, ms: number) => void;
   createModel?: (entry: ChainEntry) => Model; // tests inject fakes
   // Providers that ran out of quota earlier in this request; shared by every model of the
   // request so later steps skip them instead of waiting on another failed retry.
@@ -114,8 +115,9 @@ export function createFallbackModel(chain: ChainEntry[], options: FallbackOption
         const started = Date.now();
         try {
           const result = await call(modelFor(entry));
-          console.info(`[genie] LLM call served by ${entry.label} (${Date.now() - started} ms to respond)`);
-          options.onServed?.(entry.label);
+          const ms = Date.now() - started;
+          console.info(`[genie] LLM call served by ${entry.label} (${ms} ms to respond)`);
+          options.onServed?.(entry.label, ms);
           return result;
         } catch (error) {
           attempts.push(`${entry.label}#${attempt}`);
@@ -151,6 +153,6 @@ export function createFallbackModel(chain: ChainEntry[], options: FallbackOption
 }
 
 // The chain from env, as one model. Throws a clear error when LLM_CHAIN is missing.
-export function getModel(onServed?: (label: string) => void, exhausted?: Set<string>): Model {
+export function getModel(onServed?: (label: string, ms: number) => void, exhausted?: Set<string>): Model {
   return createFallbackModel(parseChain(process.env.LLM_CHAIN), { onServed, exhausted });
 }

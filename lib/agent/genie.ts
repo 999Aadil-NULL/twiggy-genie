@@ -15,6 +15,7 @@ import {
   type UIMessageChunk,
 } from "ai";
 import { AllProvidersExhaustedError, getModel, QUOTA_MESSAGE } from "./model";
+import { trimForModel } from "./trim";
 import {
   allowedToolNames,
   decide,
@@ -24,6 +25,7 @@ import {
   isHighValueAck,
   normaliseFrame,
   policyNote,
+  ruleFrame,
   type ConfirmAction,
   type Decision,
   type IntentFrame,
@@ -54,6 +56,14 @@ export type GenieInput = {
   messages: GenieMessage[];
   action?: ConfirmAction | null;
   onDone?: () => Promise<void>; // runs when the turn ends, even on error (e.g. revoke the token)
+  // Observers for the eval script: one call per LLM call, and token usage per turn.
+  onLlmCall?: (call: { purpose: "frame" | "step"; provider: string; ms: number }) => void;
+  onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void;
+  // Injection points for tests and the headless eval (defaults: the env chain, global fetch).
+  createModel?: typeof getModel;
+  fetch?: typeof fetch;
+  // false only to measure the "before" LLM-call count; production always uses the rules.
+  ruleFrames?: boolean;
 };
 
 // §9.5: short; the real rules are enforced in code and on the server.
@@ -118,14 +128,16 @@ function textOf(message: GenieMessage): string {
   return message.parts.map((part) => (part.type === "text" ? part.text : "")).join(" ").trim();
 }
 
-async function extractFrame(model: ReturnType<typeof getModel>, messages: GenieMessage[]): Promise<IntentFrame> {
+type Usage = { inputTokens: number; outputTokens: number };
+
+async function extractFrame(model: ReturnType<typeof getModel>, messages: GenieMessage[], usage: Usage): Promise<IntentFrame> {
   const transcript = messages
     .slice(-FRAME_CONTEXT_MESSAGES)
     .map((m) => `${m.role === "user" ? "User" : "Genie"}: ${textOf(m)}`)
     .filter((line) => !line.endsWith(": "))
     .join("\n");
   const attempt = async () => {
-    const { output } = await generateText({
+    const result = await generateText({
       model,
       instructions: FRAME_INSTRUCTIONS,
       prompt: transcript,
@@ -133,7 +145,9 @@ async function extractFrame(model: ReturnType<typeof getModel>, messages: GenieM
       providerOptions: PROVIDER_OPTIONS,
       maxRetries: 0, // the fallback model does its own retry
     });
-    return output;
+    usage.inputTokens += result.usage.inputTokens ?? 0;
+    usage.outputTokens += result.usage.outputTokens ?? 0;
+    return result.output;
   };
   try {
     return await attempt();
@@ -177,7 +191,7 @@ function cartSummary(cart: ToolCallResult): string {
 // ---- Tools ----
 
 // The MCP client gives the model only content[0].text (our one-line summary). Genie needs
-// ids and prices, so the model sees structuredContent instead (errors stay as their text).
+// ids and prices, so the model sees structuredContent instead, trimmed (errors stay as text).
 function withStructuredOutput<T extends Record<string, any>>(tools: T): T {
   const wrapped: Record<string, any> = {};
   for (const [name, tool] of Object.entries(tools)) {
@@ -186,7 +200,7 @@ function withStructuredOutput<T extends Record<string, any>>(tools: T): T {
       toModelOutput: (options: { output: any }) => {
         const output = options.output;
         if (output && !output.isError && output.structuredContent !== undefined) {
-          return { type: "json", value: output.structuredContent };
+          return { type: "json", value: trimForModel(name, output.structuredContent) };
         }
         return tool.toModelOutput(options);
       },
@@ -216,7 +230,12 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
   return createUIMessageStream<GenieMessage>({
     execute: async ({ writer }) => {
       const mcp = await createMCPClient({
-        transport: { type: "http", url: input.mcpUrl, headers: { Authorization: `Bearer ${input.token}` } },
+        transport: {
+          type: "http",
+          url: input.mcpUrl,
+          headers: { Authorization: `Bearer ${input.token}` },
+          ...(input.fetch ? { fetch: input.fetch } : {}),
+        },
       }).catch(async (error) => {
         await input.onDone?.();
         throw error;
@@ -227,16 +246,26 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         const confirmed = isExplicitConfirmation(latestText, input.action);
 
         const cart = await callTool(mcp, "view_cart");
+        const createModel = input.createModel ?? getModel;
+        const usage: Usage = { inputTokens: 0, outputTokens: 0 };
         let policyProvider: string | null = null;
         const exhausted = new Set<string>(); // providers out of quota for the rest of this turn
-        const policyModel = getModel((label) => (policyProvider = label), exhausted);
+        const policyModel = createModel((label, ms) => {
+          policyProvider = label;
+          input.onLlmCall?.({ purpose: "frame", provider: label, ms });
+        }, exhausted);
 
-        // An explicit yes skips the policy call (it is a confirmation, not a new request).
+        // Quota thrift: an explicit yes / Confirm button needs no intent frame (it is a
+        // confirmation, not a new request), and plain track/cancel requests are matched by rules.
         let decision: Decision = { action: "ACT" };
         let unrecognised: string[] = [];
-        if (!confirmed) {
-          const frame = normaliseFrame(await extractFrame(policyModel, input.messages));
-          const gathered = await gatherFacts(mcp, frame, cart.ok ? cart.data.items.length : 0);
+        const cartItemCount = cart.ok ? cart.data.items.length : 0;
+        const byRule = input.ruleFrames === false ? null : ruleFrame(latestText);
+        if (!confirmed && byRule) {
+          decision = decide(byRule, { cartItemCount, quickOptions: [] });
+        } else if (!confirmed) {
+          const frame = normaliseFrame(await extractFrame(policyModel, input.messages, usage));
+          const gathered = await gatherFacts(mcp, frame, cartItemCount);
           decision = decide(frame, gathered.facts);
           unrecognised = gathered.unrecognised;
         }
@@ -264,7 +293,10 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
 
         const stepProviders: string[] = [];
         const result = streamText({
-          model: getModel((label) => stepProviders.push(label), exhausted),
+          model: createModel((label, ms) => {
+            stepProviders.push(label);
+            input.onLlmCall?.({ purpose: "step", provider: label, ms });
+          }, exhausted),
           instructions: `${SYSTEM_PROMPT}\n\n${notes.join("\n")}`,
           messages: await convertToModelMessages(input.messages.slice(-HISTORY_LIMIT), {
             tools: allTools,
@@ -282,6 +314,11 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         // Keep the MCP client open until the last step has finished. A failure here was
         // already sent to the UI through the stream above, so it is not reported twice.
         await Promise.resolve(result.text).catch(() => undefined);
+        const total = await Promise.resolve(result.totalUsage).catch(() => null);
+        input.onUsage?.({
+          inputTokens: usage.inputTokens + (total?.inputTokens ?? 0),
+          outputTokens: usage.outputTokens + (total?.outputTokens ?? 0),
+        });
       } finally {
         await mcp.close();
         await input.onDone?.();
