@@ -84,7 +84,7 @@ const searchInput = searchArgsSchema.extend({
   cuisine: searchArgsSchema.shape.cuisine.describe(
     'A cuisine name such as "South Indian", "Chinese" or "Desserts". Put dish words in query and use spice_min for "spicy".',
   ),
-  city: searchArgsSchema.shape.city.describe("Defaults to the user's profile city. Any other city returns OUT_OF_DELIVERY_AREA: we only deliver within the profile city."),
+  city: searchArgsSchema.shape.city.describe("Leave this out: it defaults to the user's profile city, the only city we deliver to. Any other city returns OUT_OF_DELIVERY_AREA."),
   diet: searchArgsSchema.shape.diet.describe("Can only make the profile diet stricter, never looser."),
   extra_allergens: searchArgsSchema.shape.extra_allergens.describe("Added to the profile allergens for this search."),
   max_price: searchArgsSchema.shape.max_price.describe("Maximum price per dish in ₹."),
