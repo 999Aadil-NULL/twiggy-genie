@@ -3,6 +3,7 @@
 // are properties of the program, not of the prompt.
 import { z } from "zod";
 import { matchedTokenCount, parseQuery } from "../commerce/query";
+import { textConstraints } from "./signals";
 
 // ---- Step A: intent frame (filled by one small structured LLM call) ----
 
@@ -68,9 +69,41 @@ export type Decision =
   | { action: "NOT_FOUND"; name: string; closestNames: string[]; options: string[] }
   | { action: "REFUSE"; item: string; options: string[]; reason?: string }
   // order: set for a new order, so the main loop is told to act (add + preview), not to list.
-  | { action: "ACT"; matches?: string[]; order?: OrderAsk };
+  // kind: what the user asked for, so the tool filter never drops the tool for it.
+  | { action: "ACT"; kind?: IntentFrame["kind"]; matches?: string[]; order?: OrderAsk };
 
-export type OrderAsk = { quantity: number | null; maxTotal: number | null; maxEta: number | null };
+export type OrderAsk = {
+  quantity: number | null;
+  maxTotal: number | null;
+  maxEta: number | null;
+  diet: string | null;
+  extraAllergens: string[];
+};
+
+// A real constraint: a dish/cuisine/restaurant, a budget, a time limit, a diet or an allergen.
+// Human decision (24 Dec): ACT with any of these; ASK only when there is none ("something
+// nice", "get me food"). Matches the dataset: intents 9/16/23/30/37 ("jain food, gluten free")
+// expect an order, intent 4 ("something nice") a question.
+export function hasRealConstraint(frame: IntentFrame): boolean {
+  return (
+    frame.target !== null ||
+    frame.max_total !== null ||
+    frame.max_eta !== null ||
+    frame.diet_override !== null ||
+    frame.extra_allergens.length > 0
+  );
+}
+
+// Adds the diet/allergen words the user actually typed, in case the LLM frame missed them.
+// Only ever adds constraints (the server also only lets them tighten the profile).
+export function withTextConstraints(frame: IntentFrame, text: string): IntentFrame {
+  const found = textConstraints(text);
+  return {
+    ...frame,
+    diet_override: frame.diet_override ?? found.diet,
+    extra_allergens: [...new Set([...frame.extra_allergens, ...found.allergens])],
+  };
+}
 
 export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
   const frame = normaliseFrame(rawFrame);
@@ -78,7 +111,7 @@ export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
   if ((frame.kind === "edit_cart" || frame.refers_to_cart) && facts.cartItemCount === 0) {
     return { action: "ASK", about: "empty_cart" };
   }
-  if (frame.kind !== "new_order") return { action: "ACT" };
+  if (frame.kind !== "new_order") return { action: "ACT", kind: frame.kind };
 
   // A named restaurant that doesn't exist in the city: say so, never substitute (§12.8).
   if (frame.target_type === "restaurant" && frame.target && facts.restaurant && !facts.restaurant.found) {
@@ -90,22 +123,30 @@ export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
     };
   }
 
-  // "something nice": nothing to search for and no budget/time signal → one question.
-  if (frame.target === null && frame.max_total === null && frame.max_eta === null) {
+  // "something nice": no real constraint at all → one question.
+  if (!hasRealConstraint(frame)) {
     return { action: "ASK", about: "what_to_order", options: facts.quickOptions };
   }
 
-  // The named dish/cuisine has no safe match (soy + Chinese, shellfish + prawn curry, ...).
-  if (frame.target && facts.targetSearch && !facts.targetSearch.exactMatch) {
+  // The named dish/cuisine has no safe match (soy + Chinese, shellfish + prawn curry, ...),
+  // or nothing at all fits the constraints given.
+  if (facts.targetSearch && !facts.targetSearch.exactMatch) {
     const options = facts.targetSearch.alternatives.length > 0 ? facts.targetSearch.alternatives : facts.quickOptions;
     const reason = facts.targetSearch.reason;
-    return reason ? { action: "REFUSE", item: frame.target, options, reason } : { action: "REFUSE", item: frame.target, options };
+    const item = frame.target ?? "a dish that fits these constraints";
+    return reason ? { action: "REFUSE", item, options, reason } : { action: "REFUSE", item, options };
   }
 
   // Hand the exact safe matches to the main loop, so it doesn't re-search with worse filters.
   const matches = facts.targetSearch?.matches ?? [];
-  const order: OrderAsk = { quantity: frame.quantity, maxTotal: frame.max_total, maxEta: frame.max_eta };
-  return matches.length > 0 ? { action: "ACT", matches, order } : { action: "ACT", order };
+  const order: OrderAsk = {
+    quantity: frame.quantity,
+    maxTotal: frame.max_total,
+    maxEta: frame.max_eta,
+    diet: frame.diet_override,
+    extraAllergens: frame.extra_allergens,
+  };
+  return matches.length > 0 ? { action: "ACT", kind: "new_order", matches, order } : { action: "ACT", kind: "new_order", order };
 }
 
 // "Add one Jeera Rice from X" names a new dish: that is an order, not an edit of the cart,
@@ -164,9 +205,14 @@ function actOnOrderNote(order: OrderAsk, matches?: string[]): string {
     order.maxTotal !== null ? `the whole order totals at most ₹${order.maxTotal}` : null,
     order.maxEta !== null ? `the ETA is at most ${order.maxEta} min (use max_eta_minutes)` : null,
   ].filter(Boolean);
+  const searchArgs = [
+    order.diet ? `diet "${order.diet}"` : null,
+    order.extraAllergens.length > 0 ? `extra_allergens ${JSON.stringify(order.extraAllergens)}` : null,
+  ].filter(Boolean);
   const source = matches && matches.length > 0
     ? `from these safe matches (ids included): ${matches.join("; ")}`
-    : "from search_restaurants with the user's constraints (max_price, max_eta_minutes, spice), taking the top result";
+    : "from search_restaurants with the user's constraints (max_price, max_eta_minutes, spice" +
+      (searchArgs.length > 0 ? `, ${searchArgs.join(", ")}` : "") + "), taking the top result";
   return (
     "Policy: ACT (new order). Do it now; do not ask which one and do not just list options. " +
     `Pick the single best safe match ${source}` +
@@ -199,7 +245,37 @@ export function isHighValueAck(latestUserText: string, action?: ConfirmAction | 
 // Guardrail: place_order is not even offered to the model unless the latest user turn is an
 // explicit yes. Clarifying, not-found and refusal turns get read-only tools only, so they can
 // look things up but never change the cart or order.
-export function allowedToolNames(allTools: string[], decision: Decision, confirmed: boolean): string[] {
-  const base = decision.action === "ACT" ? allTools : allTools.filter((name) => READ_ONLY_TOOLS.includes(name));
-  return base.filter((name) => name !== "place_order" || confirmed);
+// Facts about this user's state at the start of the turn, for per-turn tool filtering.
+export type TurnFacts = { cartItemCount: number; hasOrders: boolean };
+
+// Always offered on ACT turns (human decision, 24 Dec).
+export const BASE_TOOLS = [
+  "search_restaurants", "get_menu", "view_cart", "add_to_cart", "update_cart_item", "remove_from_cart", "clear_cart",
+];
+
+// The tools the policy itself chose: these are never filtered out.
+export function chosenTools(decision: Decision): string[] {
+  if (decision.action !== "ACT") return [];
+  if (decision.order) return ["add_to_cart", "preview_order"]; // ACT on a new order = add + preview
+  if (decision.kind === "track") return ["track_order"];
+  if (decision.kind === "cancel") return ["track_order", "cancel_order"];
+  return [];
+}
+
+// Two layers. Guardrail (§9.2): place_order only after an explicit yes, and ASK / NOT_FOUND /
+// REFUSE turns get read-only tools only. Quota thrift: tools that can't apply this turn are not
+// sent (each schema costs tokens on every step). turn = null skips the thrift layer (measurement).
+export function allowedToolNames(allTools: string[], decision: Decision, confirmed: boolean, turn: TurnFacts | null = null): string[] {
+  const guarded = (decision.action === "ACT" ? allTools : allTools.filter((name) => READ_ONLY_TOOLS.includes(name)))
+    .filter((name) => name !== "place_order" || confirmed);
+  if (!turn) return guarded;
+  const chosen = chosenTools(decision);
+  return guarded.filter((name) => {
+    if (chosen.includes(name) || BASE_TOOLS.includes(name)) return true;
+    // A preview needs something in the cart; place_order only follows a preview.
+    if (name === "preview_order" || name === "place_order") return turn.cartItemCount > 0;
+    // Tracking or cancelling needs an order to exist.
+    if (name === "track_order" || name === "cancel_order") return turn.hasOrders;
+    return false;
+  });
 }

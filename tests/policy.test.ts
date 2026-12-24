@@ -173,7 +173,7 @@ describe("ruleFrame (quota thrift: no LLM call for plain track/cancel)", () => {
   });
 
   it("a rule frame always leads to ACT (tools decide; cancel still asks first per its tool description)", () => {
-    expect(decide(ruleFrame("cancel my order")!, { cartItemCount: 0, quickOptions: [] })).toEqual({ action: "ACT" });
+    expect(decide(ruleFrame("cancel my order")!, { cartItemCount: 0, quickOptions: [] })).toEqual({ action: "ACT", kind: "cancel" });
   });
 });
 

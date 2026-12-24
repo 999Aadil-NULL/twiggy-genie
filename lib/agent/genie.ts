@@ -16,6 +16,7 @@ import {
 } from "ai";
 import { AllProvidersExhaustedError, getModel, QUOTA_MESSAGE } from "./model";
 import { trimForModel } from "./trim";
+import { normaliseDiet } from "../commerce/diet";
 import {
   allowedToolNames,
   decide,
@@ -23,9 +24,11 @@ import {
   intentFrameSchema,
   isExplicitConfirmation,
   isHighValueAck,
+  hasRealConstraint,
   normaliseFrame,
   policyNote,
   ruleFrame,
+  withTextConstraints,
   type ConfirmAction,
   type Decision,
   type IntentFrame,
@@ -62,8 +65,9 @@ export type GenieInput = {
   // Injection points for tests and the headless eval (defaults: the env chain, global fetch).
   createModel?: typeof getModel;
   fetch?: typeof fetch;
-  // false only to measure the "before" LLM-call count; production always uses the rules.
+  // false only to measure the "before" numbers; production always uses both.
   ruleFrames?: boolean;
+  toolFiltering?: boolean;
 };
 
 // §9.5: short; the real rules are enforced in code and on the server.
@@ -84,6 +88,7 @@ Adding a newly named dish ("add one Jeera Rice") is new_order; edit_cart is only
 target: the dish, cuisine or restaurant they named (e.g. "paneer biryani", "chinese", "Spice House 7"), else null. Words like "something nice" are not a target.
 target_type: dish, cuisine or restaurant for target, else null.
 max_total: whole-order budget in rupees if stated ("under 300" means 300). max_eta: minutes if stated.
+diet_override: a diet the user names ("jain food" → "jain", "I am vegetarian" → "veg"), else null. extra_allergens: allergens they want to avoid ("gluten free" → ["gluten"], "no peanuts" → ["peanut"]).
 refers_to_cart: true only when the message points at items already in the cart ("make it two", "remove that"). Picking one of the options Genie just listed ("the first one") is new_order with that dish as target.`;
 
 // ---- MCP helpers ----
@@ -115,6 +120,29 @@ function exactMatchLabels(target: string, results: SearchResult[]): string[] {
         .map((d) => `${d.name} (${d.dish_id}) at ${r.name} (${r.restaurant_id}), ₹${d.price}`),
     )
     .slice(0, MAX_MATCHES);
+}
+
+// The top dish of each result, labelled with ids (for constraint-only requests).
+function topDishLabels(results: SearchResult[]): string[] {
+  return results
+    .filter((r) => r.matching_dishes.length > 0)
+    .slice(0, MAX_MATCHES)
+    .map((r) => {
+      const d = r.matching_dishes[0];
+      return `${d.name} (${d.dish_id}) at ${r.name} (${r.restaurant_id}), ₹${d.price}`;
+    });
+}
+
+// The frame's constraints as search_restaurants arguments (diet and allergens only tighten).
+function constraintArgs(frame: IntentFrame): Record<string, unknown> {
+  const diet = frame.diet_override ? normaliseDiet(frame.diet_override) : null;
+  const perDishBudget = frame.max_total !== null ? Math.floor(frame.max_total / Math.max(1, frame.quantity ?? 1)) : null;
+  return {
+    ...(diet ? { diet } : {}),
+    ...(frame.extra_allergens.length > 0 ? { extra_allergens: frame.extra_allergens } : {}),
+    ...(perDishBudget !== null && perDishBudget > 0 ? { max_price: perDishBudget } : {}),
+    ...(frame.max_eta !== null && frame.max_eta > 0 ? { max_eta_minutes: frame.max_eta } : {}),
+  };
 }
 
 function dishOptions(results: SearchResult[], limit = 3): string[] {
@@ -160,7 +188,11 @@ async function extractFrame(model: ReturnType<typeof getModel>, messages: GenieM
 }
 
 async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: number) {
-  const extra = frame.extra_allergens.length > 0 ? { extra_allergens: frame.extra_allergens } : {};
+  const diet = frame.diet_override ? normaliseDiet(frame.diet_override) : null;
+  const extra = {
+    ...(frame.extra_allergens.length > 0 ? { extra_allergens: frame.extra_allergens } : {}),
+    ...(diet ? { diet } : {}),
+  };
   const quick = await callTool(mcp, "search_restaurants", { limit: 3, ...extra });
   const facts: PolicyFacts = { cartItemCount, quickOptions: quick.ok ? dishOptions(quick.data.results) : [] };
 
@@ -180,6 +212,18 @@ async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: nu
       exactMatch: search.ok && !reason && hasExactMatch(frame.target, candidates),
       alternatives: dishOptions(results),
       matches: exactMatchLabels(frame.target, results),
+      ...(reason ? { reason } : {}),
+    };
+  } else if (frame.kind === "new_order" && hasRealConstraint(frame)) {
+    // Constraint-only ("jain food, gluten free", "under 300"): Genie runs the search with exactly
+    // those constraints and hands the model ids, instead of letting it improvise (eval S9).
+    const search = await callTool(mcp, "search_restaurants", { ...constraintArgs(frame), limit: MAX_MATCHES });
+    const results: SearchResult[] = search.ok ? search.data.results : [];
+    const reason: string | undefined = search.ok ? search.data.empty_reason?.message : undefined;
+    facts.targetSearch = {
+      exactMatch: results.length > 0,
+      alternatives: dishOptions(results),
+      matches: topDishLabels(results),
       ...(reason ? { reason } : {}),
     };
   }
@@ -254,6 +298,8 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         const confirmed = isExplicitConfirmation(latestText, input.action);
 
         const cart = await callTool(mcp, "view_cart");
+        // Whether the user has any order yet (track_order with no id = latest; NOT_FOUND if none).
+        const hasOrders = (await callTool(mcp, "track_order")).ok;
         const createModel = input.createModel ?? getModel;
         const usage: Usage = { inputTokens: 0, outputTokens: 0 };
         let policyProvider: string | null = null;
@@ -273,7 +319,7 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         if (!confirmed && byRule) {
           decision = decide(byRule, { cartItemCount, quickOptions: [] });
         } else if (!confirmed) {
-          const frame = normaliseFrame(await extractFrame(policyModel, input.messages, usage));
+          const frame = withTextConstraints(normaliseFrame(await extractFrame(policyModel, input.messages, usage)), latestText);
           const gathered = await gatherFacts(mcp, frame, cartItemCount);
           decision = decide(frame, gathered.facts);
           unrecognised = gathered.unrecognised;
@@ -287,7 +333,8 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         });
 
         const allTools = withStructuredOutput(await mcp.tools());
-        const allowed = allowedToolNames(Object.keys(allTools), decision, confirmed);
+        const turnFacts = input.toolFiltering === false ? null : { cartItemCount, hasOrders };
+        const allowed = allowedToolNames(Object.keys(allTools), decision, confirmed, turnFacts);
         const tools = guardHighValueAck(pick(allTools, allowed), isHighValueAck(latestText, input.action));
 
         const notes = [cartSummary(cart), policyNote(decision)];
