@@ -2,8 +2,8 @@
 import { Flame, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 
-// Buttons: filled ones use paprika-dark, because white on paprika (#D9480F) is 4.3:1, under
-// the 4.5:1 the quality bar asks for (§10); paprika itself is kept for accents.
+// Buttons: filled ones use paprika-dark (UI_GUIDE §2): white on paprika (#D9480F) is only
+// 4.3:1, under the 4.5:1 the quality bar asks for (§10); paprika itself is kept for accents.
 export const button = {
   primary:
     "inline-flex items-center justify-center gap-2 rounded-[12px] bg-paprika-dark px-4 py-2 font-semibold text-white hover:bg-[#9a300a] disabled:cursor-not-allowed disabled:opacity-50",
