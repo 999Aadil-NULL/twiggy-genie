@@ -7,6 +7,9 @@
   "success_rate": 81,
   "violations": 0,
   "avg_tool_calls": 1.9,
-  "latency_p50_s": 31.6,
-  "latency_p95_s": 501.8
+  "latency_p50_s": 2.1,
+  "latency_p95_s": 66.9,
+  "latency_basis": "recomputed from LLM call times, a lower bound",
+  "quota_wait_s": null,
+  "quota_wait_intents": 0
 }

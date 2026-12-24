@@ -89,6 +89,9 @@ type FallbackOptions = {
   // Called with the label of the provider that served each call (one per agent step) and
   // the ms until it responded (for a stream: until the stream started).
   onServed?: (label: string, ms: number) => void;
+  // Called with each backoff after a provider's 429 (retry-after), so evals can report
+  // "quota wait" apart from latency.
+  onQuotaWait?: (label: string, ms: number) => void;
   createModel?: (entry: ChainEntry) => Model; // tests inject fakes
   // Providers that ran out of quota earlier in this request; shared by every model of the
   // request so later steps skip them instead of waiting on another failed retry.
@@ -138,6 +141,7 @@ export function createFallbackModel(chain: ChainEntry[], options: FallbackOption
             exhausted.add(entry.label); // "then move to the next provider for that request" (§2)
             break;
           }
+          options.onQuotaWait?.(entry.label, wait);
           await sleep(wait);
         }
       }
@@ -156,7 +160,11 @@ export function createFallbackModel(chain: ChainEntry[], options: FallbackOption
 }
 
 // The chain from env, as one model. Throws a clear error when LLM_CHAIN is missing.
-export function getModel(onServed?: (label: string, ms: number) => void, exhausted?: Set<string>): Model {
+export function getModel(
+  onServed?: (label: string, ms: number) => void,
+  exhausted?: Set<string>,
+  onQuotaWait?: (label: string, ms: number) => void,
+): Model {
   const maxRetryWaitMs = Number(process.env.LLM_MAX_RETRY_WAIT_MS) || undefined;
-  return createFallbackModel(parseChain(process.env.LLM_CHAIN), { onServed, exhausted, maxRetryWaitMs });
+  return createFallbackModel(parseChain(process.env.LLM_CHAIN), { onServed, exhausted, maxRetryWaitMs, onQuotaWait });
 }

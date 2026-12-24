@@ -1,7 +1,7 @@
 // M6: eval scoring is judged from orders + transcript structure. Pure; no LLM, no DB.
 import { describe, expect, it } from "vitest";
 import { expectsOrder, scoreIntent, type PlacedOrder, type TranscriptTurn } from "../lib/eval/score";
-import { buildSummary, percentile } from "../lib/eval/summary";
+import { buildSummary, landingNumbers, latencyOf, percentile } from "../lib/eval/summary";
 import { supersede } from "../lib/eval/redo";
 
 const profile = { diet: "veg" as const, allergens: ["peanut"], city: "Bengaluru", lat: 12.968, lng: 77.5871 };
@@ -125,5 +125,36 @@ describe("--redo", () => {
     expect(supersede(results, ["S9#1"], "t2")).toEqual([]);
     expect(results.records.map((r) => r.score.success)).toEqual([true]);
     expect(results.superseded?.length).toBe(1);
+  });
+});
+
+describe("latency without waits", () => {
+  const base = {
+    id: "S1", text: "x", turns: [{ tools: [], ms: 0 }], usage: { inputTokens: 0, outputTokens: 0 },
+    score: { success: true, violations: 0, checks: {} },
+  };
+  const measured = { ...base, key: "S1#1", llmCalls: [{ purpose: "step", provider: "groq:a", ms: 900 }], ms: 95_000, throttleMs: 60_000, quotaWaitMs: 30_000, latencyMs: 5_000 };
+  const old = { ...base, key: "S2#1", llmCalls: [{ purpose: "frame", provider: "groq:a", ms: 400 }, { purpose: "step", provider: "groq:a", ms: 1_600 }], ms: 120_000 };
+
+  it("uses the measured latency, else recomputes it from LLM call times (lower bound)", () => {
+    expect(latencyOf(measured)).toEqual({ ms: 5_000, measured: true });
+    expect(latencyOf(old)).toEqual({ ms: 2_000, measured: false });
+  });
+
+  it("landing numbers leave out throttle and quota waits and report quota wait apart", () => {
+    const n = landingNumbers([measured, old], 2, "test");
+    expect(n.latency_p50_s).toBe(2); // not 95 s or 120 s of wall time
+    expect(n.latency_p95_s).toBe(5);
+    expect(n.latency_basis).toBe("measured for 1 intents, recomputed from LLM call times for 1");
+    expect(n).toMatchObject({ quota_wait_s: 30, quota_wait_intents: 1 });
+    expect(landingNumbers([old], 1, "test").quota_wait_s).toBeNull();
+  });
+
+  it("the summary shows latency, quota wait and wall time on separate lines", () => {
+    const md = buildSummary({ baseUrl: "http://x", chain: null, rpm: 2, trials: 1, records: [measured, old] }, ["S1#1", "S2#1"], {}, "Run");
+    expect(md).toContain("| Latency per intent p50 / p95 (without eval throttle and quota waits) | 2.0 s / 5.0 s");
+    expect(md).toContain("| Quota wait (provider 429 backoff) | 30.0 s in total; 1 of 1 measured intents waited |");
+    expect(md).toContain("| Wall time per intent p50 / p95 (including all waits) | 95.0 s / 120.0 s |");
+    expect(md).toContain("| 2.0 s* | 120.0 s |"); // recomputed latency is marked
   });
 });
