@@ -9,6 +9,7 @@ import { etaMinutes, roundedDistanceKm, type Point } from "./eta";
 import { AppError, parseInput } from "./errors";
 import { canTakeOrders } from "./hours";
 import { assertInDeliveryArea } from "./delivery-area";
+import { explainExclusions } from "./search-reasons";
 import { citySchema, dietSchema, getCustomer } from "./profile";
 import { closestNames, matchedTokenCount, normaliseName, parseQuery } from "./query";
 
@@ -218,10 +219,26 @@ export async function searchRestaurants(userId: string, rawArgs: unknown) {
     address: customer.address,
   });
 
+  // Why matching dishes were left out, so clients state the real reason (not "unsafe").
+  const searched = args.restaurant_name
+    ? [findNamedRestaurant(cityRestaurants, args.restaurant_name, city)]
+    : cityRestaurants;
+  const { excluded_counts, empty_reason } = explainExclusions({
+    restaurants: searched,
+    dishes: cityDishes,
+    constraints,
+    args,
+    spice: spiceRange(args, parseQuery(args.query)),
+    address: customer.address,
+    city,
+  });
+
   return {
     city,
     applied_constraints: appliedConstraints(constraints),
     results,
+    excluded_counts,
+    ...(empty_reason ? { empty_reason } : {}),
     ...(results.length === 0 ? { hint: emptyResultsHint(cityRestaurants, args) } : {}),
   };
 }

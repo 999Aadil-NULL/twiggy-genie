@@ -37,6 +37,24 @@ export const searchOutput = z.object({
       matching_dishes: z.array(dishSummary).describe("Up to 3 dishes; every one is safe for this user."),
     }),
   ),
+  excluded_counts: z
+    .object({
+      no_match_in_city: z.number().int(),
+      closed: z.number().int(),
+      diet: z.number().int(),
+      allergen: z.number().int(),
+      over_price: z.number().int(),
+      over_eta: z.number().int(),
+      other_filters: z.number().int(),
+    })
+    .describe("Dishes left out, by their first reason. no_match_in_city = name/cuisine lacks a query word."),
+  empty_reason: z
+    .object({
+      code: z.enum(["NO_MATCH_IN_CITY", "CLOSED", "DIET", "ALLERGEN", "OVER_PRICE", "OVER_ETA", "OTHER_FILTERS"]),
+      message: z.string(),
+    })
+    .optional()
+    .describe("Present when no dish matches every query word. Tell the user this reason as given."),
   hint: z.string().optional(),
 });
 
