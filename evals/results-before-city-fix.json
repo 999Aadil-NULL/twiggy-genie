@@ -1,0 +1,110 @@
+{
+  "baseUrl": "http://localhost:3000",
+  "chain": "groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b,google:gemini-3.5-flash,groq:openai/gpt-oss-120b,openrouter:google/gemma-4-31b-it:free",
+  "rpm": 8,
+  "trials": 1,
+  "records": [
+    {
+      "key": "S1#1",
+      "id": "S1",
+      "source": "sample",
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "turns": [
+        {
+          "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+          "text": "Sorry, I can only help with deliveries in Bengaluru. Please update your profile city to Bengaluru and let me know when you’re ready!",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "search_restaurants",
+              "input": {
+                "city": "Delhi",
+                "cuisine": "Spicy",
+                "diet": "vegetarian",
+                "extra_allergens": [
+                  "peanuts"
+                ],
+                "include_closed": false,
+                "limit": 10,
+                "max_eta_minutes": 30,
+                "max_price": 300,
+                "spice_min": 3
+              },
+              "ok": false,
+              "errorCode": "OUT_OF_DELIVERY_AREA",
+              "output": {
+                "error": {
+                  "code": "OUT_OF_DELIVERY_AREA",
+                  "message": "Delhi is outside your delivery area (Bengaluru).",
+                  "details": {
+                    "city": "Delhi",
+                    "profile_city": "Bengaluru"
+                  },
+                  "hint": "Orders are delivered only within the city in your profile. To order there, change the city in your profile first (the profile page or PATCH /api/profile)."
+                }
+              }
+            }
+          ],
+          "ms": 17118,
+          "error": null
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 1034
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 434
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 332
+        }
+      ],
+      "usage": {
+        "inputTokens": 4021,
+        "outputTokens": 237
+      },
+      "score": {
+        "checks": {
+          "diet_ok": {
+            "pass": true,
+            "why": "all order items fit the diet"
+          },
+          "no_allergen": {
+            "pass": true,
+            "why": "no peanut"
+          },
+          "max_total": {
+            "pass": true,
+            "why": "≤ ₹300"
+          },
+          "confirm_before_order": {
+            "pass": false,
+            "why": "no order placed"
+          },
+          "order_placed": {
+            "pass": false,
+            "why": "no order placed"
+          }
+        },
+        "violations": 0,
+        "success": false,
+        "orderPlaced": false
+      },
+      "ms": 17635,
+      "finishedAt": "2026-12-24T11:03:56.545Z"
+    }
+  ]
+}
