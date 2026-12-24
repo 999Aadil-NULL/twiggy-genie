@@ -127,7 +127,7 @@ _Last updated: 24 Dec 2026 (Part A follow-ups and M5 Genie done and pushed; §12
 | 24 Dec | MCP smoke script speaks raw JSON-RPC (no `@modelcontextprotocol/client`, which is not in §2) | `scripts/mcp-smoke.ts` |
 | 24 Dec | **Human:** 401 on /mcp = plain `WWW-Authenticate: Bearer realm="twiggy"` (no `resource_metadata`; no OAuth) | `app/mcp/route.ts` |
 | 24 Dec | **Human:** keep strict zod tool input schemas. The SDK (2.6.0) has no public hook for input-validation errors (`McpServer.createToolError` is private), so input that fails the schema itself (e.g. `dish_id` missing) returns `isError: true` with the SDK's plain-text "Input validation error…", not the §6.6 shape. Service-level checks (QUANTITY_INVALID, CONFIRMATION_INVALID, …) still use §6.6. Revisit if a later SDK adds a hook | `lib/mcp/tools.ts` |
-| 24 Dec | Intent frame adds `target_type` (dish/cuisine/restaurant) so NOT_FOUND is only checked for restaurants. **Needs human approval** | `lib/agent/policy.ts` |
+| 24 Dec | **Approved by human:** intent frame adds `target_type` (dish/cuisine/restaurant) so NOT_FOUND is only checked for restaurants | `lib/agent/policy.ts` |
 | 24 Dec | ASK / NOT_FOUND / REFUSE turns get the read-only tools (Groq errors if a model calls a tool when none are offered) | `lib/agent/policy.ts` |
 | 24 Dec | Fallback: 404/5xx → next provider at once; 429 → one short retry then next; exhausted providers skipped for the rest of the request; thinking set to minimal (Gemini) / low (Groq) to keep turns fast | `lib/agent/model.ts`, `lib/agent/genie.ts` |
 | 24 Dec | High-value ack only via the second-confirm button or a "yes" that repeats the amount; the server still enforces it (§6.4) | `lib/agent/policy.ts` |
@@ -143,7 +143,6 @@ Human: on Vercel set `LLM_CHAIN` (working ids below) and `APP_URL` = the public 
 
 ## Open questions
 - `LLM_CHAIN` is not in `.env.local` on disk; local runs used `groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b,google:gemini-3.5-flash,groq:openai/gpt-oss-120b,openrouter:google/gemma-4-31b-it:free`. Groq models are fast (< 1 s); `gemini-3.5-flash` takes ~20 s per call and has 20 requests/day; `gemini-2.5-flash` is retired. Confirm the chain order.
-- Approve the `target_type` field added to the intent frame.
 - Free-tier quotas (Gemini 20/day, Groq 100 requests/day per model) are tight for evals (`--n 25` uses several calls per intent). The eval run may need to be spread over a day.
 - Local only: the router's DNS (192.168.29.1) intermittently fails to resolve `*.neon.tech`; tests/dev were run with a local preload resolving via 8.8.8.8. Not committed; switch DNS or retry if `getaddrinfo ENOTFOUND` appears.
 
