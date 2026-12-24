@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ChatActionsContext } from "../app/(app)/chat/chat-actions";
 import { MessageView } from "../app/(app)/chat/message-view";
+import { YourUsual } from "../app/(app)/chat/sidebar";
 import { countdown, isQuotaMessage, placedOrders, traceRows, traceSummary } from "../app/(app)/chat/trace-model";
 import { ProfileProvider } from "../components/profile-context";
 import type { GenieMessage } from "../lib/agent/genie";
@@ -57,7 +58,7 @@ const ASSISTANT: GenieMessage = {
 function render(message: GenieMessage, options: { latest?: boolean; busy?: boolean; placed?: Map<string, string>; send?: (t: string) => void } = {}) {
   return renderToStaticMarkup(
     <ProfileProvider profile={PROFILE}>
-      <ChatActionsContext.Provider value={{ send: options.send ?? (() => {}), busy: options.busy ?? false, refreshCart: () => {} }}>
+      <ChatActionsContext.Provider value={{ send: options.send ?? (() => {}), busy: options.busy ?? false, refreshCart: () => {}, note: () => {} }}>
         <MessageView message={message} latest={options.latest ?? true} streaming={false} turnMs={1400} placedOrders={options.placed ?? new Map()} />
       </ChatActionsContext.Provider>
     </ProfileProvider>,
@@ -144,5 +145,16 @@ describe("chat message rendering", () => {
     };
     expect(render(ask)).toContain("Paneer Tikka ₹240");
     expect(render(ask, { latest: false })).not.toContain("Paneer Tikka ₹240");
+  });
+});
+
+describe("your usual", () => {
+  it("offers Order again with the usual quantity and says the server re-checks it (no Genie message)", () => {
+    const html = renderToStaticMarkup(
+      <YourUsual usual={{ dish_id: "D0005", name: "Idli Sambar", restaurant_id: "R001", restaurant_name: "Chaat Hub 1", times_ordered: 2, usual_quantity: 3 }} />,
+    );
+    expect(html).toContain("Order again (3×)");
+    expect(html).toContain("the server re-checks diet, allergens and opening");
+    expect(html).toContain('title="Idli Sambar"');
   });
 });
