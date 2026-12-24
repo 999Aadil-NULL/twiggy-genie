@@ -1,6 +1,6 @@
 # HANDOFF.md: live project state
 
-_Last updated: 23 Dec 2026 (M3 done and pushed; Vercel import still pending)_
+_Last updated: 24 Dec 2026 (test-branch isolation, search fixes and M4 done and pushed; Vercel import still pending)_
 
 ## Done
 - Research and spec: `RESEARCH.md`, `MASTER_GUIDE.md`, `CLAUDE.md`, `PROMPTS.md`.
@@ -36,7 +36,7 @@ _Last updated: 23 Dec 2026 (M3 done and pushed; Vercel import still pending)_
   - Tests: `tests/guardrails.test.ts` (pure, whole dataset: every diet × veg_type; egg on 62 non-veg dishes; all 375 Chinese dishes have soy; tighten-only; ETA fixed coords; hours 18:00-02:00 at 01:00/15:00 IST; search never returns an unsafe dish for every city × diet × allergen set), `tests/cart.test.ts` (DB: closed rejected, cross-restaurant unless replace_cart, allergen/diet conflicts + alternatives, quantity, edits, isolation, unrecognised allergens, REST routes). 136/136, 3 runs in a row.
 
 - **M2 follow-ups (human decisions):**
-  - Search query matching (`lib/commerce/query.ts`): tokens lowercased + plural-stripped (desserts→dessert, biryanis→biryani, curries→curry); filler/meal/diet words dropped; spicy/hot → spice_min 3, mild/light/"less spicy" → spice_max 2 (explicit spice params win); ANY remaining token matches dish name, cuisine or restaurant name; rank by matched-token count → rating → price. No match → empty results + `hint`, never an error.
+  - Search query matching (`lib/commerce/query.ts`): tokens lowercased + plural-stripped (desserts→dessert, biryanis→biryani, curries→curry); filler/meal/diet words dropped; spicy/hot → spice_min 3, mild/light/"less spicy" → spice_max 2 (explicit spice params win); ANY remaining token matches dish name, cuisine or restaurant name (superseded 24 Dec: dish name + cuisine only, plus `restaurant_name`); rank by matched-token count → rating → price. No match → empty results + `hint`, never an error.
   - `add_to_cart` description/REST docs: it INCREMENTS; `update_cart_item` sets an exact quantity.
   - DB pool created lazily (`getDb()` / `closeDb()`); unit tests run with no `DATABASE_URL` (98 pass, DB suites skip).
 - **M3 (orders, §6.4, §8):**
@@ -45,6 +45,18 @@ _Last updated: 23 Dec 2026 (M3 done and pushed; Vercel import still pending)_
   - Routes: `GET /api/orders`, `POST /api/orders/preview`, `POST /api/orders/place` (201), `GET /api/orders/[id]`, `POST /api/orders/[id]/cancel`.
   - Tests: `tests/simulator.test.ts` (exact boundaries at SIM_SPEED 10 and 1, cart hash), `tests/orders.test.ts` (no id, fake id, other user's id = same error, expired, reused, cart changed, address changed, restaurant closed between preview and place, >2000 without/with ack, two concurrent place calls → exactly one order, track idempotent events, cancel while PLACED ok / after PREPARING fails, isolation, REST). 190/190, 3 runs in a row.
   - (Superseded 24 Dec: tests now use the Neon test branch, files run in parallel again, and no test modifies dataset rows.)
+- **24 Dec follow-ups (Part A):**
+  - Test DB isolation: `lib/db/target.ts` + `vitest.config.ts` point tests at `DATABASE_URL_TEST` and refuse to run if it is missing or equals `DATABASE_URL`. `pnpm db:push --test` (`scripts/db-push.ts`) and `pnpm db:seed --test`. Test branch seeded (120/3000). Test files run in parallel again.
+  - Closed-restaurant tests use dataset-closed restaurants (R013 + all 9 checked); the R003 mutation is gone. Production checked read-only: closed = exactly R013 R026 R039 R052 R065 R078 R091 R104 R117.
+  - Search: tokens match dish name + cuisine only; `restaurant_name` filter (exact, case-insensitive, within the city) → `RESTAURANT_NOT_FOUND` with ≤3 closest names in details + hint. Also on `GET /api/restaurants`.
+- **M4 (MCP server, §5, §10):**
+  - `app/mcp/route.ts`: `createMcpHandler` (mcp-handler 2.6.0, `@modelcontextprotocol/server` 2.6.0) at exactly `/mcp`, GET + POST. Serves the 2026-07-28 era and the 2025 Streamable HTTP era (stateless). `withMcpAuth(required: true)` + `resolveBearer` → 401 with `WWW-Authenticate: Bearer …` when the token is missing/invalid/revoked; the user id travels in `authInfo.extra.userId`.
+  - `lib/mcp/origin.ts`: Origin allowlist (absent → allowed; localhost/127.0.0.1/[::1] any port; `APP_URL`'s exact origin) → otherwise 403.
+  - `lib/mcp/tools.ts`: 11 tools (`search_restaurants` incl. `restaurant_name`, `get_menu`, `add_to_cart`, `view_cart`, `update_cart_item`, `remove_from_cart`, `clear_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`). Input schemas = the service schemas (with field descriptions); output schemas in `lib/mcp/schemas.ts`. Results = `structuredContent` + one-line `content[0].text`; failures = `isError: true` + §6.6 `{error:{code,message,details?,hint?}}` (unexpected errors → `INTERNAL_ERROR`, logged, not leaked). Annotations: read-only on search/get_menu/view_cart/track_order; destructive on place_order/cancel_order/clear_cart. Descriptions state the confirmation flow (preview/place), `untrusted_*` = data, add_to_cart increments, minutes_remaining = simulated minutes. No tool has a `user_id` or address input.
+  - `lib/commerce/errors.ts`: `errorBody()` shared by REST and MCP.
+  - `tests/mcp.test.ts`: origin rules; 401 + WWW-Authenticate (missing and bad token); foreign Origin → 403; tools/list = 11 tools with input+output schemas and annotations; structuredContent on success; ALLERGEN_CONFLICT / CONFIRMATION_INVALID as isError with §6.6 shape. Full suite 211/211, 3 runs in a row; `pnpm build` green.
+  - `scripts/mcp-smoke.ts` (`pnpm mcp:smoke [--base-url URL] [--era legacy|modern|both]`): plain JSON-RPC over fetch, both eras: 401 check, order flow (search → get_menu R001 → add D0001 on a nonveg/no-allergen profile → view → place without id fails → preview → place → track → cancel), §12.9 (R041), §12.10 (R023 address), §12.11 (R013), §12.14 (unsafe dish, cf_fake, replayed id, cart changed). Local run against `pnpm dev` on the test branch: **44/44 PASS**. `server/discover` answers `supportedVersions: ["2026-07-28"]`.
+  - `.env.example` now lists `DATABASE_URL_TEST`.
 
 ## Decisions log
 | Date | Decision | Where |
@@ -71,15 +83,19 @@ _Last updated: 23 Dec 2026 (M3 done and pushed; Vercel import still pending)_
 | 24 Dec | Tests use `DATABASE_URL_TEST` (Neon test branch) only; the run refuses to start if it is missing or equals `DATABASE_URL` (with no DB configured at all, DB suites skip). `pnpm db:push --test` / `pnpm db:seed --test` target it | `lib/db/target.ts`, `vitest.config.ts` |
 | 24 Dec | Tests never modify dataset rows; the closed-restaurant rule is tested with dataset-closed R013 etc. | `tests/orders.test.ts` |
 | 24 Dec | Search matches query tokens on dish name + cuisine only; optional `restaurant_name` = case-insensitive exact match in the city, else `RESTAURANT_NOT_FOUND` with ≤3 closest names (shared words, then edit distance), never a substitute | `lib/commerce/search.ts` |
+| 24 Dec | MCP auth via `withMcpAuth(required)`; Origin checked before auth (403 for a foreign Origin) | `app/mcp/route.ts`, `lib/mcp/origin.ts` |
+| 24 Dec | MCP smoke script speaks raw JSON-RPC (no `@modelcontextprotocol/client`, which is not in §2) | `scripts/mcp-smoke.ts` |
 | 23 Dec | Conflict errors (closed, diet, allergen, mismatch) use HTTP 409 | `lib/commerce/cart.ts` |
 | 23 Dec | `typecheck` = `next typegen && tsc --noEmit` (route types such as `LayoutProps` are generated) | `package.json` |
 | 23 Dec | esbuild allowed to run its install script (`pnpm-workspace.yaml` `allowBuilds`); needed by tsx/drizzle-kit/vitest | `pnpm-workspace.yaml` |
 
 ## Next exact step
-Human: import the repo in Vercel (env vars incl. `JWT_SECRET`) and confirm the eval-token curl on the live URL returns `{"token":"tg_..."}`. Then run **Prompt 5 (M4)** from `PROMPTS.md`: MCP server at `/mcp`.
+Human: import the repo in Vercel (env vars incl. `JWT_SECRET`, `APP_URL` = the live URL), confirm the eval-token curl on the live URL returns `{"token":"tg_..."}`, run `pnpm mcp:smoke --base-url <live URL>`, and check `/mcp` in MCP Inspector in legacy and modern mode. Then run **Prompt 6 (M5)** from `PROMPTS.md`: Genie chat.
 
 ## Open questions
-- `.env.local` has no `JWT_SECRET` (tests use a throwaway one) or `LLM_CHAIN`. Add `JWT_SECRET` locally to use login/profile in `pnpm dev`; M5 needs `LLM_CHAIN`.
+- `.env.local` has no `LLM_CHAIN` yet; M5 needs it (free-tier model ids, verified on each console).
+- Input that fails the MCP SDK's own schema check (e.g. `dish_id` missing, `quantity` as a string) comes back as `isError: true` with the SDK's plain-text message, not the §6.6 `{error}` shape. Service-level checks (QUANTITY_INVALID, CONFIRMATION_INVALID for a missing id, …) do use §6.6. OK, or should tool input schemas be loosened so every bad input reaches `parseInput`?
+- The 401 `WWW-Authenticate` header (from `withMcpAuth`) includes `resource_metadata=".../.well-known/oauth-protected-resource"`, which we don't serve (no OAuth; tokens are minted on /profile). Leave it, or serve a minimal metadata document?
 
 ## Eval failure log (for the walkthrough)
 | Date | Intent | Failure | Root cause | Fix | Before → after |
