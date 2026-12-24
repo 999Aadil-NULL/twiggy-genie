@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ALLERGENS, DIETS } from "@/lib/commerce/diet";
@@ -78,7 +79,10 @@ export default function ProfilePage() {
     <main className="mx-auto flex max-w-xl flex-col gap-8 p-8">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Your profile</h1>
-        <button onClick={logout} className="text-sm underline">Log out</button>
+        <div className="flex gap-4 text-sm">
+          <Link href="/chat" className="underline">Chat with Genie</Link>
+          <button onClick={logout} className="underline">Log out</button>
+        </div>
       </div>
 
       {/* key={...} resets the form's default values after each save */}
