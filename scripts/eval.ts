@@ -6,7 +6,8 @@
 //   pnpm eval --from 10 --to 20 ...                  # positions in the run list (1-based)
 //   --k 3        run each intent 3 times (pass^k)
 //   --rerun-failed evals/results-baseline.json --resume evals/results-postfix.json
-//                rerun only the intents that failed in that baseline (summary shows both)
+//                rerun only the intents that failed in that baseline, plus any it never ran
+//                (they run on the fixed code, so they are not added to the baseline)
 //   --test       score against DATABASE_URL_TEST (when the server runs on the test branch)
 //   EVAL_RPM=6   at most 6 LLM calls per minute (free-tier limits)
 //
@@ -244,10 +245,10 @@ async function main() {
   const results = loadResults();
   const done = new Set(results.records.map((r) => r.key));
   const allIntents = loadIntents();
-  // --rerun-failed: only the intents that failed in the given baseline file.
+  // --rerun-failed: the intents that failed in the given baseline, or that it never ran.
   const baseline: Results | null = rerunFailedOf ? JSON.parse(readFileSync(rerunFailedOf, "utf8")) : null;
-  const failedKeys = new Set(baseline?.records.filter((r) => !r.score.success).map((r) => r.key) ?? []);
-  const intents = baseline ? allIntents.filter((i) => failedKeys.has(i.key)) : allIntents;
+  const passedInBaseline = new Set(baseline?.records.filter((r) => r.score.success).map((r) => r.key) ?? []);
+  const intents = baseline ? allIntents.filter((i) => !passedInBaseline.has(i.key)) : allIntents;
   const selected = intents.slice(from - 1, to);
   console.info(`[eval] ${selected.length} of ${intents.length} intents, ${done.size} already in ${outFile}, ${rpm} LLM calls/min max`);
 
