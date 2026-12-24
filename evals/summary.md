@@ -137,6 +137,13 @@ Target `http://localhost:3000` · chain `groq:openai/gpt-oss-20b,groq:qwen/qwen3
 | S9#1 | jain food, gluten free | FAIL | order_placed: no order placed | groq:qwen/qwen3.8-27b, groq:openai/gpt-oss-120b | 9 | 270.0 s |
 | S13#1 | a dessert under 150 | PASS | - | groq:qwen/qwen3.8-27b, groq:openai/gpt-oss-120b | 6 | 179.4 s |
 
+## Notes
+
+- **S9 rerun on the new code.** `evals/results-postfix.json` has S9#1 as FAIL, recorded on 24 Dec before the ask-vs-act change (`0534dd9`: ACT on any real constraint, diet/allergen words read by rule) and per-turn tool filtering. The next post-fix run passes `--redo S9#1`: that record moves to "Superseded records" (still listed, not counted) and S9 runs again on the current code, so the post-fix numbers do not keep a pre-fix failure.
+- **S30 / S37** are copies of S9's text ("jain food, gluten free"). They are outside `--n 25` and were never recorded in any run, so there is nothing to supersede.
+- **S16 / S23** (the same text) failed in the baseline and are not yet in the post-fix file, so they run on the current code anyway.
+- The 9 intents still to rerun (S14, S15, S16, S20, S21, S23, X12, X13, X14) also run on the current code, which includes the ask-vs-act and tool-filtering changes of 24 Dec night. The five post-fix results recorded on 24 Dec (S5, S7, S8, S9, S13) predate those changes.
+
 ## Price table used (cost estimate only)
 
 | Provider:model | Input $/1M | Output $/1M | Source |

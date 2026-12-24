@@ -13,11 +13,19 @@ type RecordLike = {
   score: { success: boolean; violations: number; checks: Record<string, { pass: boolean; why: string }> };
   ms: number;
 };
-type ResultsLike = { baseUrl: string; chain: string | null; rpm: number; trials: number; records: RecordLike[] };
+type ResultsLike = {
+  baseUrl: string;
+  chain: string | null;
+  rpm: number;
+  trials: number;
+  records: RecordLike[];
+  superseded?: (RecordLike & { supersededAt: string; finishedAt?: string })[];
+};
 // USD per 1M tokens; null = no documented list price (see evals/prices.json).
 type Prices = Record<string, { input_per_m: number | null; output_per_m: number | null; source: string }>;
 
 const PRICES_FILE = "evals/prices.json";
+const NOTES_FILE = "evals/notes.md"; // hand-written notes on the runs, copied into the summary
 
 export function percentile(values: number[], p: number): number {
   if (values.length === 0) return 0;
@@ -99,6 +107,15 @@ export function buildSummary(results: ResultsLike, allKeys: string[], prices: Pr
     lines.push(`| ${r.key} | ${r.text.replace(/\|/g, "/")} | ${r.score.success ? "PASS" : "FAIL"} | ${failed || "-"} | ${providers || "-"} | ${r.llmCalls.length} | ${seconds(r.ms)} |`);
   }
 
+  // Records replaced by a --redo run are not counted above, but are listed so nothing is hidden.
+  const superseded = results.superseded ?? [];
+  if (superseded.length > 0) {
+    lines.push("", "### Superseded records (rerun with --redo; not counted above)", "", "| Intent | Earlier result | Recorded | Superseded |", "|---|---|---|---|");
+    for (const r of superseded) {
+      lines.push(`| ${r.key} | ${r.score.success ? "PASS" : "FAIL"} | ${r.finishedAt ?? "-"} | ${r.supersededAt} |`);
+    }
+  }
+
   return lines.join("\n");
 }
 
@@ -154,6 +171,7 @@ export function writeSummary(baseline: SummaryRun, postFix: SummaryRun | null, s
   }
   parts.push(buildSummary(baseline.results, baseline.keys, prices, `${baseline.title}: ${baseline.file}`), "");
   if (postFix) parts.push(buildSummary(postFix.results, postFix.keys, prices, `${postFix.title}: ${postFix.file}`), "");
+  if (existsSync(NOTES_FILE)) parts.push("## Notes", "", readFileSync(NOTES_FILE, "utf8").trim(), "");
   parts.push(footer(prices));
   writeFileSync(summaryFile, parts.join("\n"));
 }

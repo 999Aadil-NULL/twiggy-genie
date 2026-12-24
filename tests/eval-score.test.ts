@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { expectsOrder, scoreIntent, type PlacedOrder, type TranscriptTurn } from "../lib/eval/score";
 import { buildSummary, percentile } from "../lib/eval/summary";
+import { supersede } from "../lib/eval/redo";
 
 const profile = { diet: "veg" as const, allergens: ["peanut"], city: "Bengaluru", lat: 12.968, lng: 77.5871 };
 const tool = (toolName: string, ok = true, output: any = null, errorCode: string | null = null) => ({ toolName, input: {}, ok, errorCode, output });
@@ -97,5 +98,32 @@ describe("summary", () => {
     expect(md).toContain("S2#1");
     expect(md).toContain("| groq:a | 1 |");
     expect(md).toContain("tokens only");
+  });
+});
+
+describe("--redo", () => {
+  const record = (key: string, success: boolean) => ({
+    key, id: key.split("#")[0], text: "jain food, gluten free", turns: [{ tools: [], ms: 1000 }],
+    llmCalls: [], usage: { inputTokens: 0, outputTokens: 0 },
+    score: { success, violations: 0, checks: {} }, ms: 1000, finishedAt: "2026-12-24T13:59:04.001Z",
+  });
+
+  it("moves the old record to superseded so the intent reruns, and lists it in the summary", () => {
+    const results = { baseUrl: "http://x", chain: null, rpm: 2, trials: 1, records: [record("S5#1", true), record("S9#1", false)] };
+    const moved = supersede(results, ["S9#1", "S30#1"], "2026-12-25T09:00:00.000Z");
+    expect(moved.map((r) => r.key)).toEqual(["S9#1"]); // S30#1 was never recorded: nothing to move
+    expect(results.records.map((r) => r.key)).toEqual(["S5#1"]);
+    const md = buildSummary(results, ["S5#1", "S9#1"], {}, "After fixes");
+    expect(md).toContain("Not run yet: S9#1");
+    expect(md).toContain("| S9#1 | FAIL | 2026-12-24T13:59:04.001Z | 2026-12-25T09:00:00.000Z |");
+  });
+
+  it("supersedes a key only once, so repeating the resume command keeps the new record", () => {
+    const results: Parameters<typeof supersede>[0] = { records: [record("S9#1", false)] };
+    supersede(results, ["S9#1"], "t1");
+    results.records.push(record("S9#1", true)); // the rerun on the new code
+    expect(supersede(results, ["S9#1"], "t2")).toEqual([]);
+    expect(results.records.map((r) => r.score.success)).toEqual([true]);
+    expect(results.superseded?.length).toBe(1);
   });
 });
