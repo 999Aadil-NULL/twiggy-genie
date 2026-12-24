@@ -6,14 +6,14 @@ import { CopyButton, SnippetTabs } from "@/components/snippet-tabs";
 import { Chip, GenieGlyph, Logo, VegMark, button, card } from "@/components/ui";
 import evalNumbers from "@/evals/landing.json";
 import { currentUserId } from "@/lib/auth/server-session";
-import { evalTokenCurl, mcpSnippets } from "@/lib/ui/snippets";
+import { evalTokenCurl, mcpSnippets, requestOrigin } from "@/lib/ui/snippets";
 
 const REPO_URL = "https://github.com/999Aadil-NULL/twiggy-genie";
 
+// The origin this request came in on, so the snippets always point at the site being viewed
+// (never an env value like localhost left over from development).
 async function siteOrigin(): Promise<string> {
-  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
-  const h = await headers();
-  return `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host") ?? "localhost:3000"}`;
+  return requestOrigin(await headers());
 }
 
 // A static, non-interactive chat turn with a visible trace and a blocked allergen row.
