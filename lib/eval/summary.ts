@@ -27,30 +27,38 @@ export function percentile(values: number[], p: number): number {
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const average = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0);
-const mainProvider = (calls: Call[]) => {
-  const counts = new Map<string, number>();
-  for (const call of calls) counts.set(call.provider, (counts.get(call.provider) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-};
 
-function costOf(record: RecordLike, prices: Prices): number | null {
-  const price = prices[mainProvider(record.llmCalls) ?? ""];
-  if (!price || price.input_per_m === null || price.output_per_m === null) return null;
-  return (record.usage.inputTokens * price.input_per_m + record.usage.outputTokens * price.output_per_m) / 1_000_000;
+// Estimate only: usage is recorded per turn, not per call, so an intent's tokens are priced at
+// the call-weighted average of its providers' list prices. Intents that used a model with no
+// documented price are left out (null).
+export function costEstimate(record: RecordLike, prices: Prices): number | null {
+  if (record.llmCalls.length === 0) return 0;
+  let inputPrice = 0;
+  let outputPrice = 0;
+  for (const call of record.llmCalls) {
+    const price = prices[call.provider];
+    if (!price || price.input_per_m === null || price.output_per_m === null) return null;
+    inputPrice += price.input_per_m / record.llmCalls.length;
+    outputPrice += price.output_per_m / record.llmCalls.length;
+  }
+  return (record.usage.inputTokens * inputPrice + record.usage.outputTokens * outputPrice) / 1_000_000;
 }
 
-export function buildSummary(results: ResultsLike, allKeys: string[], prices: Prices): string {
+export function buildSummary(results: ResultsLike, allKeys: string[], prices: Prices, title = "Results"): string {
   const records = results.records;
   const passed = records.filter((r) => r.score.success).length;
   const pending = allKeys.filter((key) => !records.some((r) => r.key === key));
   const calls = records.flatMap((r) => r.llmCalls);
   const tokensIn = records.reduce((n, r) => n + r.usage.inputTokens, 0);
   const tokensOut = records.reduce((n, r) => n + r.usage.outputTokens, 0);
-  const costs = records.map((r) => costOf(r, prices));
-  const knownCost = costs.every((c) => c !== null) && records.length > 0;
+  const costs = records.map((r) => costEstimate(r, prices)).filter((c): c is number => c !== null);
+  const costLine =
+    costs.length === 0
+      ? "tokens only: no documented list price for the models used"
+      : `≈ $${costs.reduce((a, b) => a + b, 0).toFixed(4)} **estimate** at list price, covering ${costs.length} of ${records.length} intents (the rest used a model with no documented price)`;
 
   const lines = [
-    "# Genie eval summary",
+    `## ${title}`,
     "",
     `Target \`${results.baseUrl}\` · chain \`${results.chain ?? "(not set)"}\` · ≤ ${results.rpm} LLM calls/min · k = ${results.trials}`,
     "",
@@ -67,31 +75,35 @@ export function buildSummary(results: ResultsLike, allKeys: string[], prices: Pr
     `| Latency per intent p50 / p95 | ${seconds(percentile(records.map((r) => r.ms), 50))} / ${seconds(percentile(records.map((r) => r.ms), 95))} |`,
     `| Latency per turn p50 / p95 | ${seconds(percentile(records.flatMap((r) => r.turns.map((t) => t.ms)), 50))} / ${seconds(percentile(records.flatMap((r) => r.turns.map((t) => t.ms)), 95))} |`,
     `| Tokens in / out (total) | ${tokensIn} / ${tokensOut} |`,
-    `| Cost at list price | ${knownCost ? `$${costs.reduce((a, b) => a! + b!, 0)!.toFixed(4)}` : "n/a: no documented list price for these models (see below)"}; actually paid: $0 (free tiers) |`,
+    `| Cost | ${costLine}; actually paid: $0 (free tiers) |`,
   ];
   if (results.trials > 1) lines.push(`| pass^${results.trials} | ${passK(records, results.trials)} |`);
 
-  lines.push("", "## Latency per provider (time until the provider responded)", "", "| Provider | Calls | p50 | p95 | Mean |", "|---|---|---|---|---|");
+  lines.push("", "### Latency per provider (time until the provider responded)", "", "| Provider | Calls | p50 | p95 | Mean |", "|---|---|---|---|---|");
   for (const provider of [...new Set(calls.map((c) => c.provider))].sort()) {
     const ms = calls.filter((c) => c.provider === provider).map((c) => c.ms);
     lines.push(`| ${provider} | ${ms.length} | ${seconds(percentile(ms, 50))} | ${seconds(percentile(ms, 95))} | ${seconds(average(ms))} |`);
   }
 
-  lines.push("", "## Checks", "", "| Check | Passed |", "|---|---|");
+  lines.push("", "### Checks", "", "| Check | Passed |", "|---|---|");
   const checkNames = [...new Set(records.flatMap((r) => Object.keys(r.score.checks)))].sort();
   for (const name of checkNames) {
     const withCheck = records.filter((r) => r.score.checks[name]);
     lines.push(`| ${name} | ${withCheck.filter((r) => r.score.checks[name].pass).length}/${withCheck.length} |`);
   }
 
-  lines.push("", "## Per intent", "", "| Intent | Request | Result | Why (failed checks) | Providers | LLM calls | Time |", "|---|---|---|---|---|---|---|");
+  lines.push("", "### Per intent", "", "| Intent | Request | Result | Why (failed checks) | Providers | LLM calls | Time |", "|---|---|---|---|---|---|---|");
   for (const r of records) {
     const failed = Object.entries(r.score.checks).filter(([, c]) => !c.pass).map(([k, c]) => `${k}: ${c.why}`).join("; ");
     const providers = [...new Set(r.llmCalls.map((c) => c.provider))].join(", ");
     lines.push(`| ${r.key} | ${r.text.replace(/\|/g, "/")} | ${r.score.success ? "PASS" : "FAIL"} | ${failed || "-"} | ${providers || "-"} | ${r.llmCalls.length} | ${seconds(r.ms)} |`);
   }
 
-  lines.push("", "## Price table used", "", "| Provider:model | Input $/1M | Output $/1M | Source |", "|---|---|---|---|");
+  return lines.join("\n");
+}
+
+function footer(prices: Prices): string {
+  const lines = ["## Price table used (cost estimate only)", "", "| Provider:model | Input $/1M | Output $/1M | Source |", "|---|---|---|---|"];
   for (const [model, p] of Object.entries(prices)) {
     lines.push(`| ${model} | ${p.input_per_m ?? "n/a"} | ${p.output_per_m ?? "n/a"} | ${p.source} |`);
   }
@@ -115,7 +127,28 @@ function passK(records: RecordLike[], k: number): string {
   return `${complete.filter((runs) => runs.every(Boolean)).length}/${complete.length} intents passed all ${k} runs`;
 }
 
-export function writeSummary(results: ResultsLike, allKeys: string[], resultsFile: string, summaryFile: string) {
+export type SummaryRun = { title: string; file: string; results: ResultsLike; keys: string[] };
+
+// With a post-fix run of the failed intents, the "after fixes" line counts baseline passes
+// plus post-fix results for the intents that were rerun. Both runs are shown in full.
+export function writeSummary(baseline: SummaryRun, postFix: SummaryRun | null, summaryFile: string) {
   const prices: Prices = existsSync(PRICES_FILE) ? JSON.parse(readFileSync(PRICES_FILE, "utf8")) : {};
-  writeFileSync(summaryFile, `${buildSummary(results, allKeys, prices)}\nRaw results: \`${resultsFile}\`\n`);
+  const pass = (rs: RecordLike[]) => rs.filter((r) => r.score.success).length;
+  const violations = (rs: RecordLike[]) => rs.reduce((n, r) => n + r.score.violations, 0);
+  const parts = ["# Genie eval summary", ""];
+  if (postFix) {
+    const rerun = new Map(postFix.results.records.map((r) => [r.key, r]));
+    const combined = baseline.results.records.map((r) => rerun.get(r.key) ?? r);
+    parts.push(
+      "| Run | Task success | Constraint violations |",
+      "|---|---|---|",
+      `| Baseline | ${pass(baseline.results.records)}/${baseline.results.records.length} | ${violations(baseline.results.records)} |`,
+      `| After fixes (failed intents rerun: ${postFix.results.records.length}/${postFix.keys.length}) | ${pass(combined)}/${combined.length} | ${violations(combined)} |`,
+      "",
+    );
+  }
+  parts.push(buildSummary(baseline.results, baseline.keys, prices, `${baseline.title}: ${baseline.file}`), "");
+  if (postFix) parts.push(buildSummary(postFix.results, postFix.keys, prices, `${postFix.title}: ${postFix.file}`), "");
+  parts.push(footer(prices));
+  writeFileSync(summaryFile, parts.join("\n"));
 }
