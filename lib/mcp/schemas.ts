@@ -75,9 +75,13 @@ const lineItem = z.object({
   line_total: z.number().int(),
 });
 
+// Nullable as anyOf [string, null]: z.string().nullable() (or a union of bare types) emits
+// type: ["string","null"]; some clients (e.g. Gemini's OpenAPI subset) reject type arrays.
+const nullableString = z.union([z.string().min(1), z.null()]); // min(1) keeps zod from merging the branches
+
 export const cartOutput = z.object({
-  restaurant_id: z.string().nullable(),
-  restaurant_name: z.string().nullable(),
+  restaurant_id: nullableString,
+  restaurant_name: nullableString,
   items: z.array(lineItem),
   total: z.number().int(),
   eta_minutes: z.number().int().nullable(),
