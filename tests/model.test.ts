@@ -73,6 +73,14 @@ describe("createFallbackModel", () => {
     expect(served).toEqual(["groq:q-model"]);
   });
 
+  it("reports each 429 backoff as quota wait", async () => {
+    const waits: [string, number][] = [];
+    const scripts = { google: [apiError(429, { "retry-after": "1" })], groq: [], openrouter: [] };
+    const model = createFallbackModel(chain, { createModel: fakeModels(scripts, []), onQuotaWait: (label, ms) => waits.push([label, ms]), sleep: noSleep });
+    await call(model);
+    expect(waits).toEqual([["google:g-model", 1000]]);
+  });
+
   it("skips a provider that ran out of quota for the rest of the request", async () => {
     const calls: string[] = [];
     const scripts = { google: [apiError(429), apiError(429)], groq: [], openrouter: [] };

@@ -77,7 +77,10 @@ function loadIntents(): Intent[] {
 // ---- Results file (written after every intent) ----
 
 type LlmCall = { purpose: "frame" | "step"; provider: string; ms: number };
-type TurnRecord = TranscriptTurn & { ms: number; error: string | null };
+// Waits that are not Genie's latency: the eval's own throttle (EVAL_RPM) and provider 429
+// backoff ("quota wait"). latencyMs = ms − throttleMs − quotaWaitMs.
+type Waits = { throttleMs: number; quotaWaitMs: number };
+type TurnRecord = TranscriptTurn & { ms: number; error: string | null } & Waits & { latencyMs: number };
 type IntentRecord = {
   key: string;
   id: string;
@@ -88,7 +91,10 @@ type IntentRecord = {
   llmCalls: LlmCall[];
   usage: { inputTokens: number; outputTokens: number };
   score: Score;
-  ms: number;
+  ms: number; // wall time, including waits
+  throttleMs: number;
+  quotaWaitMs: number;
+  latencyMs: number;
   finishedAt: string;
 };
 type SupersededRecord = IntentRecord & { supersededAt: string };
@@ -114,18 +120,23 @@ function saveResults(results: Results) {
 // ---- Throttle: free tiers allow few requests per minute ----
 
 let nextSlot = 0;
-async function throttle() {
+// Waits for the next free slot; returns how long it slept, so it can be left out of latency.
+async function throttle(): Promise<number> {
   const gap = 60_000 / rpm;
   const wait = Math.max(0, nextSlot - Date.now());
   nextSlot = Math.max(Date.now(), nextSlot) + gap;
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  return wait;
 }
 
-function throttled(model: Model): Model {
+function throttled(model: Model, waits: Waits): Model {
+  const slot = async () => {
+    waits.throttleMs += await throttle();
+  };
   return {
     ...model,
-    doGenerate: async (options: any) => (await throttle(), model.doGenerate(options)),
-    doStream: async (options: any) => (await throttle(), model.doStream(options)),
+    doGenerate: async (options: any) => (await slot(), model.doGenerate(options)),
+    doStream: async (options: any) => (await slot(), model.doStream(options)),
   } as Model;
 }
 
@@ -200,12 +211,14 @@ async function runIntent(intent: Intent, deps: Deps): Promise<IntentRecord> {
     userTexts.push(userText);
     messages.push({ id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text: userText }] });
     const turnStarted = Date.now();
+    const waits: Waits = { throttleMs: 0, quotaWaitMs: 0 };
     const turn = await deps.runHeadlessTurn({
       mcpUrl: `${baseUrl}/mcp`,
       token,
       userId,
       messages: [...messages],
-      createModel: (onServed, exhausted) => throttled(deps.getModel(onServed, exhausted)),
+      createModel: (onServed, exhausted, onQuotaWait) => throttled(deps.getModel(onServed, exhausted, onQuotaWait), waits),
+      onQuotaWait: (ms) => (waits.quotaWaitMs += ms),
       onLlmCall: (call) => llmCalls.push(call),
       onUsage: (u) => {
         usage.inputTokens += u.inputTokens;
@@ -214,7 +227,11 @@ async function runIntent(intent: Intent, deps: Deps): Promise<IntentRecord> {
     });
     if (turn.error?.startsWith(QUOTA_MESSAGE_START)) throw new QuotaExhausted(turn.error);
     turns.push(turn);
-    records.push({ user: userText, text: turn.text, policy: turn.policy, tools: turn.tools, ms: Date.now() - turnStarted, error: turn.error });
+    const ms = Date.now() - turnStarted;
+    records.push({
+      user: userText, text: turn.text, policy: turn.policy, tools: turn.tools, ms, error: turn.error,
+      ...waits, latencyMs: Math.max(0, ms - waits.throttleMs - waits.quotaWaitMs),
+    });
     if (turn.message) messages.push(turn.message);
 
     const placed = turn.tools.some((t) => t.toolName === "place_order" && t.ok);
@@ -222,10 +239,15 @@ async function runIntent(intent: Intent, deps: Deps): Promise<IntentRecord> {
     userText = nextUserMessage(intent, turns, userTexts);
   }
 
+  const ms = Date.now() - started;
+  const sum = (pick: (t: TurnRecord) => number) => records.reduce((n, t) => n + pick(t), 0);
+  const throttleMs = sum((t) => t.throttleMs);
+  const quotaWaitMs = sum((t) => t.quotaWaitMs);
   const score = await deps.score(token, intent.expect, records);
   return {
     key: intent.key, id: intent.id, source: intent.source, text: intent.text, expect: intent.expect,
-    turns: records, llmCalls, usage, score, ms: Date.now() - started, finishedAt: new Date().toISOString(),
+    turns: records, llmCalls, usage, score, ms, throttleMs, quotaWaitMs,
+    latencyMs: Math.max(0, ms - throttleMs - quotaWaitMs), finishedAt: new Date().toISOString(),
   };
 }
 

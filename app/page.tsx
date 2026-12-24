@@ -89,8 +89,13 @@ function EvalNumbers() {
     { label: "Task success", value: `${n.success_rate}%`, sub: `${n.passed}/${n.intents_recorded} intents` },
     { label: "Constraint violations", value: String(n.violations), sub: "diet, allergen, budget, confirm" },
     { label: "Avg tool calls", value: String(n.avg_tool_calls), sub: "per intent" },
-    { label: "Latency p50 / p95", value: `${n.latency_p50_s} s`, sub: `p95 ${n.latency_p95_s} s, free tiers` },
+    { label: "Latency p50 / p95", value: `${n.latency_p50_s} s`, sub: `p95 ${n.latency_p95_s} s, without eval throttling` },
   ];
+  // Provider 429 backoff is not latency: shown apart, and said plainly when it wasn't recorded.
+  const quotaNote =
+    n.quota_wait_s === null
+      ? `Latency ${n.latency_basis}; quota waits were not recorded in this run.`
+      : `Latency ${n.latency_basis}. Quota wait (provider 429 backoff, not counted): ${n.quota_wait_s} s in total, ${n.quota_wait_intents} intents waited.`;
   return (
     <section id="evals" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12">
       <div className="mb-6 flex items-end justify-between gap-6">
@@ -111,7 +116,8 @@ function EvalNumbers() {
           </div>
         ))}
       </div>
-      <p className="mt-4 text-sm text-ink-muted">
+      <p className="mt-4 text-xs text-ink-muted">{quotaNote}</p>
+      <p className="mt-1 text-sm text-ink-muted">
         Method, failures and per-provider latency: see the <a href={`${REPO_URL}#readme`} className="font-medium text-info hover:underline">README</a> and evals/summary.md.
       </p>
     </section>

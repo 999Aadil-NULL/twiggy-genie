@@ -68,6 +68,7 @@ export type GenieInput = {
   // Observers for the eval script: one call per LLM call, and token usage per turn.
   onLlmCall?: (call: { purpose: "frame" | "step"; provider: string; ms: number }) => void;
   onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void;
+  onQuotaWait?: (ms: number) => void; // provider 429 backoff (evals report it apart from latency)
   // Injection points for tests and the headless eval (defaults: the env chain, global fetch).
   createModel?: typeof getModel;
   fetch?: typeof fetch;
@@ -342,10 +343,11 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         const usage: Usage = { inputTokens: 0, outputTokens: 0 };
         let policyProvider: string | null = null;
         const exhausted = new Set<string>(); // providers out of quota for the rest of this turn
+        const onQuotaWait = (_label: string, ms: number) => input.onQuotaWait?.(ms);
         const policyModel = createModel((label, ms) => {
           policyProvider = label;
           input.onLlmCall?.({ purpose: "frame", provider: label, ms });
-        }, exhausted);
+        }, exhausted, onQuotaWait);
 
         // Quota thrift: an explicit yes / Confirm button needs no intent frame (it is a
         // confirmation, not a new request), and plain track/cancel requests are matched by rules.
@@ -415,7 +417,7 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
           model: createModel((label, ms) => {
             stepProviders.push(label);
             input.onLlmCall?.({ purpose: "step", provider: label, ms });
-          }, exhausted),
+          }, exhausted, onQuotaWait),
           instructions: `${SYSTEM_PROMPT}\n\n${notes.join("\n")}`,
           messages: await convertToModelMessages(input.messages.slice(-HISTORY_LIMIT), {
             tools: allTools,

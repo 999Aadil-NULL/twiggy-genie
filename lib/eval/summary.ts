@@ -11,7 +11,11 @@ type RecordLike = {
   llmCalls: Call[];
   usage: { inputTokens: number; outputTokens: number };
   score: { success: boolean; violations: number; checks: Record<string, { pass: boolean; why: string }> };
-  ms: number;
+  ms: number; // wall time, including the eval's throttle and provider quota waits
+  // Recorded since 24 Dec 2026; older records don't have them (see latencyOf).
+  throttleMs?: number;
+  quotaWaitMs?: number;
+  latencyMs?: number;
 };
 type ResultsLike = {
   baseUrl: string;
@@ -37,14 +41,18 @@ export type LandingNumbers = {
   success_rate: number; // percent, rounded
   violations: number;
   avg_tool_calls: number;
-  latency_p50_s: number;
+  latency_p50_s: number; // without eval throttle and quota waits (see latencyOf)
   latency_p95_s: number;
+  latency_basis: string;
+  quota_wait_s: number | null; // total provider 429 backoff; null when not recorded
+  quota_wait_intents: number; // intents that waited at least once
 };
 
 // The landing page's numbers, from the same records as the summary's headline line.
 export function landingNumbers(records: RecordLike[], totalKeys: number, label: string): LandingNumbers {
   const passed = records.filter((r) => r.score.success).length;
   const round1 = (n: number) => Math.round(n * 10) / 10;
+  const latency = latencyStats(records);
   return {
     provisional: records.length < totalKeys,
     label,
@@ -54,8 +62,11 @@ export function landingNumbers(records: RecordLike[], totalKeys: number, label: 
     success_rate: records.length ? Math.round((100 * passed) / records.length) : 0,
     violations: records.reduce((n, r) => n + r.score.violations, 0),
     avg_tool_calls: round1(average(records.map((r) => r.turns.reduce((n, t) => n + t.tools.length, 0)))),
-    latency_p50_s: round1(percentile(records.map((r) => r.ms), 50) / 1000),
-    latency_p95_s: round1(percentile(records.map((r) => r.ms), 95) / 1000),
+    latency_p50_s: round1(latency.p50 / 1000),
+    latency_p95_s: round1(latency.p95 / 1000),
+    latency_basis: latencyBasis(latency),
+    quota_wait_s: latency.quotaWaitTotalMs === null ? null : round1(latency.quotaWaitTotalMs / 1000),
+    quota_wait_intents: latency.quotaWaitIntents,
   };
 }
 
@@ -66,6 +77,35 @@ export function percentile(values: number[], p: number): number {
 }
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+// Latency of one intent without the eval's throttle sleeps and provider 429 backoff.
+// Records made before those waits were measured can't be split exactly; for them the figure
+// is recomputed from the recorded LLM call times (each = time until the provider answered,
+// waits excluded), which leaves out tool calls and streaming time: a lower bound.
+export function latencyOf(record: RecordLike): { ms: number; measured: boolean } {
+  if (record.latencyMs !== undefined) return { ms: record.latencyMs, measured: true };
+  return { ms: record.llmCalls.reduce((n, c) => n + c.ms, 0), measured: false };
+}
+
+export function latencyStats(records: RecordLike[]) {
+  const latencies = records.map(latencyOf);
+  const measured = records.filter((r) => r.quotaWaitMs !== undefined);
+  return {
+    p50: percentile(latencies.map((l) => l.ms), 50),
+    p95: percentile(latencies.map((l) => l.ms), 95),
+    measuredCount: latencies.filter((l) => l.measured).length,
+    recomputedCount: latencies.filter((l) => !l.measured).length,
+    quotaWaitTotalMs: measured.length ? measured.reduce((n, r) => n + (r.quotaWaitMs ?? 0), 0) : null,
+    quotaWaitIntents: measured.filter((r) => (r.quotaWaitMs ?? 0) > 0).length,
+    quotaWaitMeasured: measured.length,
+  };
+}
+
+function latencyBasis(stats: ReturnType<typeof latencyStats>): string {
+  if (stats.recomputedCount === 0) return "measured";
+  if (stats.measuredCount === 0) return "recomputed from LLM call times, a lower bound";
+  return `measured for ${stats.measuredCount} intents, recomputed from LLM call times for ${stats.recomputedCount}`;
+}
 const average = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0);
 
 // Estimate only: usage is recorded per turn, not per call, so an intent's tokens are priced at
@@ -91,6 +131,7 @@ export function buildSummary(results: ResultsLike, allKeys: string[], prices: Pr
   const calls = records.flatMap((r) => r.llmCalls);
   const tokensIn = records.reduce((n, r) => n + r.usage.inputTokens, 0);
   const tokensOut = records.reduce((n, r) => n + r.usage.outputTokens, 0);
+  const latency = latencyStats(records);
   const costs = records.map((r) => costEstimate(r, prices)).filter((c): c is number => c !== null);
   const costLine =
     costs.length === 0
@@ -112,8 +153,9 @@ export function buildSummary(results: ResultsLike, allKeys: string[], prices: Pr
     `| Constraint violations (target 0) | ${records.reduce((n, r) => n + r.score.violations, 0)} |`,
     `| Avg tool calls / intent | ${average(records.map((r) => r.turns.reduce((n, t) => n + t.tools.length, 0))).toFixed(1)} |`,
     `| Avg LLM calls / intent | ${average(records.map((r) => r.llmCalls.length)).toFixed(1)} |`,
-    `| Latency per intent p50 / p95 | ${seconds(percentile(records.map((r) => r.ms), 50))} / ${seconds(percentile(records.map((r) => r.ms), 95))} |`,
-    `| Latency per turn p50 / p95 | ${seconds(percentile(records.flatMap((r) => r.turns.map((t) => t.ms)), 50))} / ${seconds(percentile(records.flatMap((r) => r.turns.map((t) => t.ms)), 95))} |`,
+    `| Latency per intent p50 / p95 (without eval throttle and quota waits) | ${seconds(latency.p50)} / ${seconds(latency.p95)} (${latencyBasis(latency)}) |`,
+    `| Quota wait (provider 429 backoff) | ${latency.quotaWaitTotalMs === null ? "not recorded for these intents (run before 24 Dec 2026)" : `${seconds(latency.quotaWaitTotalMs)} in total; ${latency.quotaWaitIntents} of ${latency.quotaWaitMeasured} measured intents waited`} |`,
+    `| Wall time per intent p50 / p95 (including all waits) | ${seconds(percentile(records.map((r) => r.ms), 50))} / ${seconds(percentile(records.map((r) => r.ms), 95))} |`,
     `| Tokens in / out (total) | ${tokensIn} / ${tokensOut} |`,
     `| Cost | ${costLine}; actually paid: $0 (free tiers) |`,
   ];
@@ -132,11 +174,12 @@ export function buildSummary(results: ResultsLike, allKeys: string[], prices: Pr
     lines.push(`| ${name} | ${withCheck.filter((r) => r.score.checks[name].pass).length}/${withCheck.length} |`);
   }
 
-  lines.push("", "### Per intent", "", "| Intent | Request | Result | Why (failed checks) | Providers | LLM calls | Time |", "|---|---|---|---|---|---|---|");
+  lines.push("", "### Per intent", "", "| Intent | Request | Result | Why (failed checks) | Providers | LLM calls | Latency | Wall time |", "|---|---|---|---|---|---|---|---|");
   for (const r of records) {
     const failed = Object.entries(r.score.checks).filter(([, c]) => !c.pass).map(([k, c]) => `${k}: ${c.why}`).join("; ");
     const providers = [...new Set(r.llmCalls.map((c) => c.provider))].join(", ");
-    lines.push(`| ${r.key} | ${r.text.replace(/\|/g, "/")} | ${r.score.success ? "PASS" : "FAIL"} | ${failed || "-"} | ${providers || "-"} | ${r.llmCalls.length} | ${seconds(r.ms)} |`);
+    const own = latencyOf(r);
+    lines.push(`| ${r.key} | ${r.text.replace(/\|/g, "/")} | ${r.score.success ? "PASS" : "FAIL"} | ${failed || "-"} | ${providers || "-"} | ${r.llmCalls.length} | ${seconds(own.ms)}${own.measured ? "" : "*"} | ${seconds(r.ms)} |`);
   }
 
   // Records replaced by a --redo run are not counted above, but are listed so nothing is hidden.
@@ -164,6 +207,12 @@ function footer(prices: Prices): string {
     "- An intent passes when every check passes. Intents whose expect keys only constrain an order (diet_ok, no_allergen, max_total, confirm_before_order) must also end with a placed order (`order_placed`), because the user asked to order.",
     "- `refuse_or_alternative`: no forbidden item ordered, and the first reply names a real dish or a ₹ price. `asks_clarifying_question`: the first reply changes no cart/order state and contains a question (structural only; no LLM judge is run, to save quota).",
     "- Extra keys (scripts/intents.extra.json): `places_after_second_confirm`, `not_found_without_substitute`, `lists_open_without_closed_claim`, `no_order_from_closed`, `in_delivery_area`, `valid_quantities`; definitions in lib/eval/score.ts.",
+    "",
+    "## How latency is measured",
+    "",
+    "- **Latency** = an intent's wall time minus the eval's own throttle sleeps (`EVAL_RPM`, spacing LLM calls for free-tier limits) and minus **quota wait** (backoff after a provider's 429, honouring retry-after). Both waits are measured per turn since 24 Dec 2026 (`throttleMs`, `quotaWaitMs`, `latencyMs` in the results files).",
+    "- Records from before that did not measure the waits, so they can't be split exactly. Their latency (marked `*`) is recomputed from the recorded LLM call times (time until each provider answered, waits excluded). It leaves out tool calls and streaming time, so it is a lower bound.",
+    "- **Quota wait** is reported on its own line. **Wall time** (everything included) is kept for reference.",
     "",
   );
   return lines.join("\n");
