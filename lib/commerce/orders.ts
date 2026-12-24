@@ -413,16 +413,50 @@ export async function countOrders(userId: string): Promise<number> {
 
 const ORDER_LIST_LIMIT = 20;
 
-export async function listOrders(userId: string) {
-  const recent = await getDb()
-    .select({ id: orders.id })
+// What the orders pages show besides tracking: restaurant, items, total and address.
+function orderSummary(order: OrderRow, restaurantName: string) {
+  return {
+    restaurant: { id: order.restaurantId, name: restaurantName },
+    items: (order.items as OrderLine[]).map(({ dish_id, name, unit_price, quantity, line_total }) => ({
+      dish_id, name, unit_price, quantity, line_total,
+    })),
+    total: order.total,
+    delivery_address: order.addressLabel,
+    placed_at: order.placedAt.toISOString(),
+  };
+}
+
+// The user's own order rows (with restaurant names), newest first. Filtered by user_id.
+async function ownOrderRows(userId: string, orderId?: string) {
+  const owned = orderId ? and(eq(orders.userId, userId), eq(orders.id, orderId)) : eq(orders.userId, userId);
+  return getDb()
+    .select({ order: orders, restaurantName: restaurants.name })
     .from(orders)
-    .where(eq(orders.userId, userId))
+    .innerJoin(restaurants, eq(restaurants.id, orders.restaurantId))
+    .where(owned)
     .orderBy(desc(orders.placedAt))
     .limit(ORDER_LIST_LIMIT);
+}
 
+// GET /api/orders/[id]: tracking (status brought up to date) plus the order summary.
+export async function orderDetail(userId: string, orderId: string) {
+  const tracked = await trackOrder(userId, { order_id: orderId }); // NOT_FOUND for another user's order
+  const [row] = await ownOrderRows(userId, orderId);
+  return { ...tracked, ...orderSummary(row.order, row.restaurantName), cancellable: CANCELLABLE_STATUSES.includes(tracked.status) };
+}
+
+export async function listOrders(userId: string) {
+  const rows = await ownOrderRows(userId);
   // Track each one so the statuses shown are current (and persisted).
-  const tracked = [];
-  for (const { id } of recent) tracked.push(await trackOrder(userId, { order_id: id }));
-  return { orders: tracked };
+  const detailed = [];
+  for (const row of rows) {
+    const tracked = await trackOrder(userId, { order_id: row.order.id });
+    detailed.push({ ...tracked, ...orderSummary(row.order, row.restaurantName), cancellable: CANCELLABLE_STATUSES.includes(tracked.status) });
+  }
+  return { orders: detailed };
+}
+
+// For "your usual" (lib/commerce/usual.ts): the status an order has reached by now.
+export function currentStatus(order: OrderRow, now: Date): OrderStatus {
+  return deriveStatus(toSimOrder(order), now);
 }
