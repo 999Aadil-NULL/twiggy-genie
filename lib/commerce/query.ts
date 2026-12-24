@@ -61,8 +61,48 @@ export function parseQuery(query: string | undefined): ParsedQuery {
   return { tokens: [...new Set(tokens)], spiceMin, spiceMax };
 }
 
-// How many query tokens appear as words in the text (dish name, cuisine, restaurant name).
+// How many query tokens appear as words in the text (dish name + cuisine).
 export function matchedTokenCount(tokens: string[], text: string): number {
   const words = new Set(tokenize(text));
   return tokens.filter((token) => words.has(token)).length;
+}
+
+// ---- Restaurant names ----
+
+// "  spice   HOUSE 7 " → "spice house 7": what "case-insensitive exact match" compares.
+export function normaliseName(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+// Edit distance: the number of single-character changes to turn `a` into `b`.
+export function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const substitution = previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
+      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, substitution);
+    }
+    previous = current;
+  }
+  return previous[b.length];
+}
+
+function sharedWordCount(a: string, b: string): number {
+  const words = new Set(normaliseName(b).split(" "));
+  return normaliseName(a).split(" ").filter((word) => words.has(word)).length;
+}
+
+// The `limit` names most similar to `target` (used to suggest, never to substitute):
+// most words in common first ("Spice House 7" → "Spice ..."), then fewest character edits.
+export function closestNames(names: string[], target: string, limit = 3): string[] {
+  const wanted = normaliseName(target);
+  return [...names]
+    .sort(
+      (a, b) =>
+        sharedWordCount(b, wanted) - sharedWordCount(a, wanted) ||
+        editDistance(normaliseName(a), wanted) - editDistance(normaliseName(b), wanted) ||
+        a.localeCompare(b),
+    )
+    .slice(0, limit);
 }

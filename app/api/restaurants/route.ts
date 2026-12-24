@@ -4,7 +4,7 @@ import { handleRoute } from "@/lib/commerce/errors";
 import { searchRestaurants } from "@/lib/commerce/search";
 
 const NUMBER_PARAMS = ["max_price", "min_rating", "max_eta_minutes", "spice_min", "spice_max", "limit"];
-const TEXT_PARAMS = ["query", "cuisine", "city", "diet"];
+const TEXT_PARAMS = ["query", "restaurant_name", "cuisine", "city", "diet"];
 
 // Query strings are all text; convert them to the types the search schema expects.
 // Unparseable numbers stay as text so the schema reports a clear 400.
