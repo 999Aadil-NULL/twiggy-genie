@@ -48,8 +48,10 @@ const FRAME_CONTEXT_MESSAGES = 6;
 
 // Data parts Genie adds to the stream for the UI trace.
 export type GenieDataParts = {
-  policy: { decision: Decision["action"]; detail: string; provider: string | null };
+  // options: the quick choices of an ASK / NOT_FOUND / REFUSE, shown as clickable chips.
+  policy: { decision: Decision["action"]; detail: string; provider: string | null; options?: string[] };
   provider: { step: number; provider: string };
+  "tool-ms": { toolCallId: string; ms: number }; // how long each MCP tool call took
 };
 export type GenieMessage = UIMessage<unknown, GenieDataParts>;
 type GenieChunk = InferUIMessageChunk<GenieMessage>;
@@ -263,6 +265,25 @@ function withStructuredOutput<T extends Record<string, any>>(tools: T): T {
   return wrapped as T;
 }
 
+// Times each tool call for the UI trace (no effect on what the tool does).
+function withTimings<T extends Record<string, any>>(tools: T, onTimed: (toolCallId: string, ms: number) => void): T {
+  const timed: Record<string, any> = {};
+  for (const [name, tool] of Object.entries(tools)) {
+    timed[name] = {
+      ...tool,
+      execute: async (args: unknown, options: { toolCallId: string }) => {
+        const started = Date.now();
+        try {
+          return await tool.execute(args, options);
+        } finally {
+          onTimed(options.toolCallId, Date.now() - started);
+        }
+      },
+    };
+  }
+  return timed as T;
+}
+
 // Guardrail (§9.2): high_value_ack is only passed through when the user really gave the
 // second confirmation; otherwise the server answers HIGH_VALUE_ACK_REQUIRED.
 function guardHighValueAck<T extends Record<string, any>>(tools: T, ackAllowed: boolean): T {
@@ -331,13 +352,21 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         writer.write({ type: "start" });
         writer.write({
           type: "data-policy",
-          data: { decision: decision.action, detail: policyNote(decision), provider: policyProvider },
+          data: {
+            decision: decision.action,
+            detail: policyNote(decision),
+            provider: policyProvider,
+            ...("options" in decision ? { options: decision.options } : {}),
+          },
         });
 
         const allTools = withStructuredOutput(await mcp.tools());
         const turnFacts = input.toolFiltering === false ? null : { cartItemCount, hasOrders };
         const allowed = allowedToolNames(Object.keys(allTools), decision, confirmed, turnFacts);
-        const tools = guardHighValueAck(pick(allTools, allowed), isHighValueAck(latestText, input.action));
+        const tools = withTimings(
+          guardHighValueAck(pick(allTools, allowed), isHighValueAck(latestText, input.action)),
+          (toolCallId, ms) => writer.write({ type: "data-tool-ms", data: { toolCallId, ms } }),
+        );
 
         const notes = [cartSummary(cart), policyNote(decision)];
         // Models invent a city otherwise (eval S1 searched Delhi for a Bengaluru user).

@@ -106,6 +106,10 @@ describe.skipIf(!process.env.DATABASE_URL)("LLM calls per turn (quota thrift)", 
         onLlmCall: (call) => counts[call.purpose]++,
       });
       expect(result.error).toBeNull();
+      // The UI trace shows each tool call's time: every call has a data-tool-ms part.
+      const parts = result.message?.parts ?? [];
+      const timed = new Set(parts.flatMap((p) => (p.type === "data-tool-ms" ? [p.data.toolCallId] : [])));
+      expect(parts.filter((p) => p.type === "dynamic-tool").every((p) => timed.has(p.toolCallId))).toBe(true);
       if (result.message) history.push(result.message);
       perTurn.push({ text: turn.text, ...counts, tools: result.tools.map((t) => `${t.toolName}:${t.ok ? "ok" : t.errorCode}`) });
     }
