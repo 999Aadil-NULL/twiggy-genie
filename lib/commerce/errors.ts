@@ -67,18 +67,20 @@ export function parseInput<T extends z.ZodType>(schema: T, raw: unknown): z.infe
   return parsed.data;
 }
 
-export function errorResponse(error: AppError): NextResponse {
-  return NextResponse.json(
-    {
-      error: {
-        code: error.code,
-        message: error.message,
-        ...(error.details ? { details: error.details } : {}),
-        ...(error.hint ? { hint: error.hint } : {}),
-      },
+// The §6.6 body, shared by REST responses and MCP tool errors.
+export function errorBody(error: AppError) {
+  return {
+    error: {
+      code: error.code,
+      message: error.message,
+      ...(error.details ? { details: error.details } : {}),
+      ...(error.hint ? { hint: error.hint } : {}),
     },
-    { status: error.status },
-  );
+  };
+}
+
+export function errorResponse(error: AppError): NextResponse {
+  return NextResponse.json(errorBody(error), { status: error.status });
 }
 
 // Route wrapper: known AppErrors become their JSON shape; anything else is a 500
