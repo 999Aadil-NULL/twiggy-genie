@@ -181,21 +181,47 @@ describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", as
   });
 
   it("restaurant closed between preview and place → RESTAURANT_CLOSED", async () => {
-    // R003 is used only by this test. Files run one at a time (vitest.config.ts), so no other
-    // test sees it closed; `finally` reopens it (pnpm db:seed also restores it).
+    // Tests never modify dataset rows. Instead we use R013, which is closed in the dataset,
+    // and write (test-owned) cart + confirmation rows directly, exactly as a preview made
+    // while it was still open would have left them.
     const userId = await newUser({ diet: "nonveg" });
-    const [r003Dish] = await db.select().from(schema.dishes).where(eq(schema.dishes.restaurantId, "R003")).limit(1);
-    await cart.addToCart(userId, { dish_id: r003Dish.id });
-    const preview = await ordersService.previewOrder(userId);
-    try {
-      await db.update(restaurants).set({ isOpen: false }).where(eq(restaurants.id, "R003"));
-      expect((await caught(() => ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id }))).code).toBe(
-        "RESTAURANT_CLOSED",
-      );
-    } finally {
-      await db.update(restaurants).set({ isOpen: true }).where(eq(restaurants.id, "R003"));
-    }
+    const [dish] = await db.select().from(schema.dishes).where(eq(schema.dishes.id, "D0301")); // R013
+    const [userCart] = await db.insert(carts).values({ userId, restaurantId: "R013" }).returning();
+    await db.insert(cartItems).values({ cartId: userCart.id, dishId: dish.id, quantity: 1 });
+    const centroid = { lat: 12.968, lng: 77.5871 }; // the eval user's Bengaluru address
+    await db.insert(confirmations).values({
+      id: "cf_closed_" + crypto.randomUUID(),
+      userId,
+      cartHash: ordersService.computeCartHash({
+        restaurantId: "R013",
+        lines: [{ dish_id: dish.id, quantity: 1, unit_price: dish.price }],
+        ...centroid,
+      }),
+      restaurantId: "R013",
+      total: dish.price,
+      itemSnapshot: [],
+      etaMinutes: 30,
+      requiresHighValueAck: false,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const [confirmation] = await db.select().from(confirmations).where(eq(confirmations.userId, userId));
+
+    const error = await caught(() => ordersService.placeOrder(userId, { confirmation_id: confirmation.id }));
+    expect(error.code).toBe("RESTAURANT_CLOSED");
     expect(await orderCount(userId)).toBe(0);
+    // The failed attempt did not consume the id.
+    const [after] = await db.select().from(confirmations).where(eq(confirmations.id, confirmation.id));
+    expect(after.usedAt).toBeNull();
+  });
+
+  it("every dataset-closed restaurant is refused at add_to_cart", async () => {
+    const userId = await newUser({ diet: "nonveg" });
+    const closed = await db.select().from(restaurants).where(eq(restaurants.isOpen, false)).orderBy(restaurants.id);
+    expect(closed.map((r) => r.id)).toEqual(["R013", "R026", "R039", "R052", "R065", "R078", "R091", "R104", "R117"]);
+    for (const restaurant of closed) {
+      const [dish] = await db.select().from(schema.dishes).where(eq(schema.dishes.restaurantId, restaurant.id)).limit(1);
+      expect((await caught(() => cart.addToCart(userId, { dish_id: dish.id }))).code).toBe("RESTAURANT_CLOSED");
+    }
   });
 
   it("over ₹2,000: fails without high_value_ack, then succeeds with it (same id)", async () => {
