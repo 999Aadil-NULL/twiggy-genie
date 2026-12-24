@@ -35,6 +35,7 @@ export function POST(request: NextRequest) {
     const stream = runGenie({
       mcpUrl: mcpUrl(request),
       token,
+      userId,
       messages: messages.data,
       action: body.data.action,
       onDone: async () => {

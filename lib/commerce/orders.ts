@@ -1,7 +1,7 @@
 // Orders (MASTER_GUIDE §6.4, §8, §10): preview mints a confirmation id; place_order
 // needs that id and checks everything again inside ONE database transaction.
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { CONFIRMATION_TTL_MS, HIGH_VALUE_THRESHOLD_INR } from "../config";
 import { getDb, type Queryable, type Tx } from "../db/client";
@@ -403,6 +403,13 @@ export async function cancelOrder(userId: string, rawArgs: unknown) {
 }
 
 // ---- list ----
+
+// How many orders the user has (any status). Genie uses it to decide whether to offer
+// track_order / cancel_order this turn. Filtered by user_id like every user-data query.
+export async function countOrders(userId: string): Promise<number> {
+  const [row] = await getDb().select({ n: count() }).from(orders).where(eq(orders.userId, userId));
+  return row?.n ?? 0;
+}
 
 const ORDER_LIST_LIMIT = 20;
 

@@ -184,6 +184,9 @@ async function evalToken(profile: Record<string, unknown>): Promise<string> {
 
 async function runIntent(intent: Intent, deps: Deps): Promise<IntentRecord> {
   const token = await evalToken(intent.profile);
+  // Genie counts the user's orders in the DB (like scoring, this needs the server's database).
+  const userId = await deps.resolveToken(token);
+  if (!userId) throw new Error("eval token did not resolve to a user in this database (pass --test if the server runs on the test branch)");
   const messages: GenieMessage[] = [];
   const userTexts: string[] = [];
   const turns: HeadlessTurn[] = [];
@@ -200,6 +203,7 @@ async function runIntent(intent: Intent, deps: Deps): Promise<IntentRecord> {
     const turn = await deps.runHeadlessTurn({
       mcpUrl: `${baseUrl}/mcp`,
       token,
+      userId,
       messages: [...messages],
       createModel: (onServed, exhausted) => throttled(deps.getModel(onServed, exhausted)),
       onLlmCall: (call) => llmCalls.push(call),
@@ -239,11 +243,13 @@ async function loadDeps() {
   const { getModel } = await import("../lib/agent/model");
   const { loadScoringFacts, scoreFromDb } = await import("../lib/eval/db");
   const { closeDb } = await import("../lib/db/client");
+  const { resolveToken } = await import("../lib/auth/tokens");
   const facts = await loadScoringFacts();
   return {
     runHeadlessTurn,
     getModel,
     closeDb,
+    resolveToken,
     score: (token: string, expect: Expect, transcript: TranscriptTurn[]) => scoreFromDb(token, expect, transcript, facts),
   };
 }

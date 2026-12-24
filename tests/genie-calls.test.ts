@@ -96,6 +96,7 @@ describe.skipIf(!process.env.DATABASE_URL)("LLM calls per turn (quota thrift)", 
       const result = await runHeadlessTurn({
         mcpUrl: "http://localhost:3000/mcp",
         token,
+        userId,
         messages: [...history],
         action,
         createModel: llm.createModel,

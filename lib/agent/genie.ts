@@ -17,6 +17,7 @@ import {
 import { AllProvidersExhaustedError, getModel, QUOTA_MESSAGE } from "./model";
 import { trimForModel } from "./trim";
 import { normaliseDiet } from "../commerce/diet";
+import { countOrders } from "../commerce/orders";
 import {
   allowedToolNames,
   decide,
@@ -56,6 +57,7 @@ type GenieChunk = InferUIMessageChunk<GenieMessage>;
 export type GenieInput = {
   mcpUrl: string;
   token: string;
+  userId: string; // the authenticated user the token belongs to (session or eval token)
   messages: GenieMessage[];
   action?: ConfirmAction | null;
   onDone?: () => Promise<void>; // runs when the turn ends, even on error (e.g. revoke the token)
@@ -298,8 +300,8 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         const confirmed = isExplicitConfirmation(latestText, input.action);
 
         const cart = await callTool(mcp, "view_cart");
-        // Whether the user has any order yet (track_order with no id = latest; NOT_FOUND if none).
-        const hasOrders = (await callTool(mcp, "track_order")).ok;
+        // Whether the user has any order yet: a count by user_id, cheaper than a track_order call.
+        const hasOrders = (await countOrders(input.userId)) > 0;
         const createModel = input.createModel ?? getModel;
         const usage: Usage = { inputTokens: 0, outputTokens: 0 };
         let policyProvider: string | null = null;

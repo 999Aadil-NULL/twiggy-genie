@@ -326,6 +326,13 @@ describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", as
     expect((await ordersService.listOrders(a.userId)).orders.map((o) => o.order_id)).toEqual([a.orderId]);
   });
 
+  it("countOrders counts only the user's own orders (Genie's has-orders check)", async () => {
+    const a = await placedOrder();
+    const b = await newUser();
+    expect(await ordersService.countOrders(a.userId)).toBe(1);
+    expect(await ordersService.countOrders(b)).toBe(0);
+  });
+
   // ---- REST routes ----
 
   it("REST: preview then place, and place without an id is a 400", async () => {
