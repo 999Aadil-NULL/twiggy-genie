@@ -6,10 +6,10 @@ import { getDb } from "../db/client";
 import { dishes, restaurants } from "../db/schema";
 import { appliedConstraints, effectiveConstraints, isDishSafe, type Constraints } from "./diet";
 import { etaMinutes, roundedDistanceKm, type Point } from "./eta";
-import { parseInput } from "./errors";
+import { AppError, parseInput } from "./errors";
 import { canTakeOrders } from "./hours";
 import { citySchema, dietSchema, getCustomer } from "./profile";
-import { matchedTokenCount, parseQuery } from "./query";
+import { closestNames, matchedTokenCount, normaliseName, parseQuery } from "./query";
 
 export type Restaurant = typeof restaurants.$inferSelect;
 export type Dish = typeof dishes.$inferSelect;
@@ -19,6 +19,7 @@ const DISHES_PER_RESTAURANT = 3;
 
 export const searchArgsSchema = z.object({
   query: z.string().trim().max(200).optional(), // free text: "something spicy", "paneer biryani"
+  restaurant_name: z.string().trim().min(1).max(100).optional(), // exact name, case-insensitive
   cuisine: z.string().trim().max(50).optional(),
   city: citySchema.optional(), // default: profile city
   diet: dietSchema.optional(), // tighten only
@@ -77,6 +78,24 @@ function passesFilters(
   return true;
 }
 
+// restaurant_name: case-insensitive exact match within the city. If there is none we say
+// so and suggest close names; we never quietly pick another restaurant (§9.3, §12 case 8).
+export function findNamedRestaurant(cityRestaurants: Restaurant[], name: string, city: string): Restaurant {
+  const wanted = normaliseName(name);
+  const match = cityRestaurants.find((r) => normaliseName(r.name) === wanted);
+  if (match) return match;
+
+  const suggestions = closestNames(cityRestaurants.map((r) => r.name), name);
+  throw new AppError(
+    "RESTAURANT_NOT_FOUND",
+    `No restaurant named "${name}" in ${city}.`,
+    404,
+    { restaurant_name: name, city, closest_names: suggestions },
+    `Tell the user it was not found; do not order from a different restaurant without asking. ` +
+      `Closest names in ${city}: ${suggestions.join(", ")}.`,
+  );
+}
+
 // Pure core: no database, so tests can run it over the whole dataset.
 export function rankSearchResults(input: {
   restaurants: Restaurant[];
@@ -91,8 +110,13 @@ export function rankSearchResults(input: {
   const spice = spiceRange(args, parsed);
   const cuisine = args.cuisine?.toLowerCase();
 
+  // A named restaurant narrows the search to just that one (or throws RESTAURANT_NOT_FOUND).
+  const candidates = args.restaurant_name
+    ? [findNamedRestaurant(input.restaurants, args.restaurant_name, input.restaurants[0]?.city ?? "this city")]
+    : input.restaurants;
+
   const ranked: { result: SearchResult; score: number; cheapest: number }[] = [];
-  for (const restaurant of input.restaurants) {
+  for (const restaurant of candidates) {
     // Closed restaurants can't take orders, so they are hidden unless explicitly asked for.
     if (!canTakeOrders(restaurant, now) && !args.include_closed) continue;
     if (cuisine && !restaurant.cuisine.toLowerCase().includes(cuisine)) continue;
@@ -104,7 +128,9 @@ export function rankSearchResults(input: {
       .filter((dish) => passesFilters(dish, args, spice, etaMinutes(dish.prepMinutes, restaurant, address)))
       .map((dish) => ({
         dish,
-        matched: matchedTokenCount(parsed.tokens, `${dish.name} ${restaurant.cuisine} ${restaurant.name}`),
+        // Dish name and cuisine only: dataset restaurant names don't describe the food
+        // ("Biryani Express 31" sells desserts). Use restaurant_name to pick a restaurant.
+        matched: matchedTokenCount(parsed.tokens, `${dish.name} ${restaurant.cuisine}`),
       }))
       // ANY query token is enough; with no tokens left (e.g. "something spicy") every dish counts.
       .filter(({ matched }) => parsed.tokens.length === 0 || matched > 0)
@@ -193,6 +219,18 @@ export async function searchRestaurants(userId: string, rawArgs: unknown) {
     city,
     applied_constraints: appliedConstraints(constraints),
     results,
-    ...(results.length === 0 ? { hint: NO_RESULTS_HINT } : {}),
+    ...(results.length === 0 ? { hint: emptyResultsHint(cityRestaurants, args) } : {}),
   };
+}
+
+function emptyResultsHint(cityRestaurants: Restaurant[], args: SearchArgs): string {
+  if (args.restaurant_name) {
+    // It exists (otherwise RESTAURANT_NOT_FOUND was thrown); say why nothing came back.
+    const named = findNamedRestaurant(cityRestaurants, args.restaurant_name, cityRestaurants[0]?.city ?? "this city");
+    if (!canTakeOrders(named)) {
+      return `${named.name} is closed and not taking orders. Offer the user open restaurants instead.`;
+    }
+    return `${named.name} has no dish that matches and is safe for this profile. Show its menu with get_menu, or search other restaurants.`;
+  }
+  return NO_RESULTS_HINT;
 }

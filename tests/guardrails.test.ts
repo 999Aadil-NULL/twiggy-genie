@@ -16,6 +16,7 @@ import {
 } from "../lib/commerce/diet";
 import { etaMinutes, haversineKm, travelMinutes } from "../lib/commerce/eta";
 import { canTakeOrders, isOpenAtMinute, openNowIst } from "../lib/commerce/hours";
+import { AppError } from "../lib/commerce/errors";
 import { buildMenu } from "../lib/commerce/menu";
 import { rankSearchResults, searchArgsSchema, type Dish, type Restaurant } from "../lib/commerce/search";
 import { buildDishRows, buildRestaurantRows } from "../lib/db/seed-data";
@@ -312,6 +313,51 @@ describe("search query matching", () => {
 
   it("a query that matches nothing returns an empty list, not an error", () => {
     expect(search(veg, { query: "sushi" })).toEqual([]);
+  });
+
+  it('"biryani" in Bengaluru never matches on restaurant name (e.g. the dessert shop "Biryani Express 31")', () => {
+    const results = search(nonveg, { query: "biryani" });
+    expect(results.map((r) => r.restaurant_id)).not.toContain("R031");
+    for (const r of results) {
+      for (const d of r.matching_dishes) expect(`${d.name} ${r.cuisine}`.toLowerCase()).toContain("biryani");
+    }
+  });
+});
+
+describe("restaurant_name", () => {
+  const nonveg = { diet: "nonveg" as const, allergens: [] };
+
+  it('"Spice House 7" in Bengaluru → RESTAURANT_NOT_FOUND with up to 3 closest names, no substitute', () => {
+    let error: unknown;
+    try {
+      search(nonveg, { restaurant_name: "Spice House 7" });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(AppError);
+    const appError = error as AppError;
+    expect(appError.code).toBe("RESTAURANT_NOT_FOUND");
+    const closest = appError.details!.closest_names as string[];
+    expect(closest.length).toBeGreaterThan(0);
+    expect(closest.length).toBeLessThanOrEqual(3);
+    const bengaluruNames = allRestaurants.filter((r) => r.city === "Bengaluru").map((r) => r.name);
+    expect(closest.every((name) => bengaluruNames.includes(name))).toBe(true);
+    expect(appError.hint).toContain(closest[0]);
+  });
+
+  it("matches the exact name case-insensitively and returns only that restaurant", () => {
+    const results = search(nonveg, { restaurant_name: "  chaat HUB 1 " });
+    expect(results.map((r) => r.restaurant_id)).toEqual(["R001"]);
+  });
+
+  it("only searches within the city", () => {
+    // "Chaat Hub 1" (R001) is in Bengaluru, not Pune.
+    expect(() => search(nonveg, { restaurant_name: "Chaat Hub 1" }, "Pune")).toThrow(/No restaurant named/);
+  });
+
+  it("a closed named restaurant returns no results unless include_closed", () => {
+    expect(search(nonveg, { restaurant_name: "Spice Junction 13" })).toEqual([]); // R013 is closed
+    expect(search(nonveg, { restaurant_name: "Spice Junction 13", include_closed: true })[0].is_open).toBe(false);
   });
 });
 

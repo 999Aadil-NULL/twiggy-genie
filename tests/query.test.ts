@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchedTokenCount, normaliseToken, parseQuery } from "../lib/commerce/query";
+import { closestNames, editDistance, matchedTokenCount, normaliseName, normaliseToken, parseQuery } from "../lib/commerce/query";
 
 describe("normaliseToken", () => {
   it.each([
@@ -35,8 +35,26 @@ describe("parseQuery", () => {
 
 describe("matchedTokenCount", () => {
   it("counts whole-word matches, ignoring plurals", () => {
-    expect(matchedTokenCount(["chicken", "biryani"], "Chicken Dum Biryani Biryani House")).toBe(2);
-    expect(matchedTokenCount(["dessert"], "Gulab Jamun Desserts Sweet Spot")).toBe(1);
+    expect(matchedTokenCount(["chicken", "biryani"], "Chicken Dum Biryani Biryani")).toBe(2);
+    expect(matchedTokenCount(["dessert"], "Gulab Jamun Desserts")).toBe(1);
     expect(matchedTokenCount(["pan"], "Paneer Tikka")).toBe(0); // no partial-word matches
+  });
+});
+
+describe("restaurant name helpers", () => {
+  it("normaliseName ignores case and extra spaces", () => {
+    expect(normaliseName("  Spice   HOUSE 7 ")).toBe("spice house 7");
+  });
+
+  it("editDistance counts single-character edits", () => {
+    expect(editDistance("kitten", "sitting")).toBe(3);
+    expect(editDistance("same", "same")).toBe(0);
+  });
+
+  it("closestNames returns the most similar names first", () => {
+    expect(closestNames(["Spice Kitchen 79", "Dragon Hub 67", "Spice Junction 13", "Green Cafe 103"], "Spice House 7", 2)).toEqual([
+      "Spice Kitchen 79",
+      "Spice Junction 13",
+    ]);
   });
 });
