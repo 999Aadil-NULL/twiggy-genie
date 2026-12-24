@@ -17,7 +17,7 @@ export default function LoginPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
     });
-    if (response.ok) router.push("/profile");
+    if (response.ok) router.push("/chat");
     else setError((await response.json()).error?.message ?? "Login failed.");
   }
 

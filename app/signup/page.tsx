@@ -33,7 +33,7 @@ export default function SignupPage() {
         allergens,
       }),
     });
-    if (response.ok) router.push("/profile");
+    if (response.ok) router.push("/chat");
     else setError((await response.json()).error?.message ?? "Sign-up failed.");
   }
 
