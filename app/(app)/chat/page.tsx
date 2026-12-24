@@ -1,108 +1,151 @@
 "use client";
-// Genie chat (M5). Functional and plain on purpose: visual design is decided at M7/M8.
+// Genie chat (UI_GUIDE.md §4): chat column + live sidebar (cart, active order, your usual).
+import { Info } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { MessageView } from "./message-view";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { GenieGlyph } from "@/components/ui";
+import type { Usual } from "@/lib/commerce/usual";
+import { ChatActionsContext } from "./chat-actions";
+import { Composer, EXAMPLE_PROMPTS } from "./composer";
+import { MessageView, TypingDots } from "./message-view";
+import { ActiveOrder, CartPanel, YourUsual, type Cart, type OrderRow } from "./sidebar";
+import { isQuotaMessage, placedOrders } from "./trace-model";
 import { useGenieChat } from "./use-genie-chat";
 
-type Cart = {
-  restaurant_name: string | null;
-  items: { dish_id: string; name: string; quantity: number; line_total: number }[];
-  total: number;
-  eta_minutes: number | null;
-  warnings: string[];
-};
+const FINAL = new Set(["DELIVERED", "CANCELLED"]);
 
-function CartPanel({ cart }: { cart: Cart | null }) {
-  if (!cart) return <p className="text-sm text-gray-500">Loading cart…</p>;
-  if (cart.items.length === 0) return <p className="text-sm text-gray-500">Your cart is empty.</p>;
+function QuotaBanner() {
   return (
-    <div className="text-sm">
-      <div className="font-semibold">{cart.restaurant_name}</div>
-      <ul className="my-2">
-        {cart.items.map((item) => (
-          <li key={item.dish_id}>
-            {item.quantity} × {item.name} — ₹{item.line_total}
-          </li>
-        ))}
-      </ul>
+    <div role="status" className="mb-3 flex items-start gap-2 rounded-[12px] border border-info/30 bg-[#eef3fe] px-4 py-3 text-sm text-[#1e3a8a]">
+      <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <p>
+        Genie is out of free AI quota right now. The MCP server and ordering still work.{" "}
+        <Link href="/profile#mcp" className="font-semibold underline underline-offset-2">Connect your own assistant</Link>
+      </p>
+    </div>
+  );
+}
+
+function EmptyChat() {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 py-16 text-center">
+      <GenieGlyph size="lg" />
       <div>
-        Total <b>₹{cart.total}</b> · ETA {cart.eta_minutes} min
+        <h1>What are you hungry for?</h1>
+        <p className="mt-1 text-ink-muted">Genie searches, fills your cart and shows a preview. Nothing is ordered until you confirm.</p>
       </div>
-      {cart.warnings.length > 0 ? <div className="text-amber-700">{cart.warnings.join(", ")}</div> : null}
     </div>
   );
 }
 
 export default function ChatPage() {
   const [cart, setCart] = useState<Cart | null>(null);
-  const [draft, setDraft] = useState("");
+  const [activeOrder, setActiveOrder] = useState<OrderRow | null | undefined>(undefined);
+  const [usual, setUsual] = useState<Usual | null | undefined>(undefined);
   const bottom = useRef<HTMLDivElement>(null);
 
   const refreshCart = useCallback(async () => {
     const response = await fetch("/api/cart");
     if (response.ok) setCart(await response.json());
   }, []);
-  const { messages, busy, error, send } = useGenieChat(refreshCart);
+  const refreshOrders = useCallback(async () => {
+    const response = await fetch("/api/orders");
+    if (!response.ok) return setActiveOrder(null);
+    const { orders } = (await response.json()) as { orders: OrderRow[] };
+    setActiveOrder(orders.find((o) => !FINAL.has(o.status)) ?? null);
+  }, []);
+  const refreshUsual = useCallback(async () => {
+    const response = await fetch("/api/usual");
+    setUsual(response.ok ? (await response.json()).usual : null);
+  }, []);
+  const onTurnEnd = useCallback(() => {
+    refreshCart();
+    refreshOrders();
+  }, [refreshCart, refreshOrders]);
+
+  const { messages, busy, error, turnMs, send, retry } = useGenieChat(onTurnEnd);
 
   useEffect(() => {
     refreshCart();
-  }, [refreshCart]);
+    refreshOrders();
+    refreshUsual();
+  }, [refreshCart, refreshOrders, refreshUsual]);
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, busy]);
 
   // Live cart: refresh whenever another tool call finishes, not only at the end of the turn.
-  const finishedTools = messages
-    .flatMap((m) => m.parts)
-    .filter((p) => p.type === "dynamic-tool" && p.state === "output-available").length;
+  const finishedTools = messages.flatMap((m) => m.parts).filter((p) => p.type === "dynamic-tool" && p.state === "output-available").length;
   useEffect(() => {
     if (finishedTools > 0) refreshCart();
   }, [finishedTools, refreshCart]);
 
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (!draft.trim() || busy) return;
-    send(draft.trim());
-    setDraft("");
-  }
-
+  const placed = useMemo(() => placedOrders(messages), [messages]);
   const lastAssistant = messages.findLastIndex((m) => m.role === "assistant");
+  const lastIsUser = messages.length > 0 && messages[messages.length - 1].role === "user";
+  const quota = isQuotaMessage(error);
+  const failure = error && !quota ? { text: error, onRetry: retry } : null;
+  const actions = useMemo(() => ({ send, busy, refreshCart }), [send, busy, refreshCart]);
+
   return (
-    <main className="mx-auto flex h-screen max-w-5xl gap-4 p-4">
-      <section className="flex flex-1 flex-col">
-        <header className="mb-2 flex items-center justify-between">
-          <h1 className="text-xl font-bold">Genie</h1>
-          <Link href="/profile" className="text-sm underline">Profile</Link>
-        </header>
-        <div className="flex flex-1 flex-col gap-3 overflow-y-auto rounded border p-3">
-          {messages.length === 0 ? (
-            <p className="text-gray-500">Ask for food, e.g. “something spicy under 300 in 30 min”.</p>
-          ) : null}
-          {messages.map((message, index) => (
-            <MessageView key={message.id} message={message} active={index === lastAssistant && !busy} onSend={send} />
-          ))}
-          {busy ? <p className="text-sm text-gray-500">Genie is working…</p> : null}
-          {error ? <p className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p> : null}
-          <div ref={bottom} />
-        </div>
-        <form onSubmit={submit} className="mt-2 flex gap-2">
-          <input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Message Genie"
-            className="flex-1 rounded border px-3 py-2"
-            disabled={busy}
-          />
-          <button className="rounded bg-black px-4 py-2 text-white" disabled={busy}>
-            Send
-          </button>
-        </form>
-      </section>
-      <aside className="w-72 rounded border p-3">
-        <h2 className="mb-2 font-semibold">Cart</h2>
-        <CartPanel cart={cart} />
-      </aside>
-    </main>
+    <ChatActionsContext.Provider value={actions}>
+      <main className="grid h-[calc(100dvh-104px)] grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <section aria-label="Chat with Genie" className="flex min-h-0 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6">
+            <div aria-live="polite" className="mx-auto flex min-h-full max-w-[760px] flex-col gap-5 py-6">
+              {messages.length === 0 ? <EmptyChat /> : null}
+              {messages.map((message, index) => (
+                <MessageView
+                  key={message.id}
+                  message={message}
+                  latest={index === lastAssistant}
+                  streaming={busy && index === messages.length - 1}
+                  turnMs={turnMs[message.id] ?? null}
+                  placedOrders={placed}
+                  error={index === lastAssistant && !lastIsUser && !busy ? failure : null}
+                />
+              ))}
+              {busy && lastIsUser ? (
+                <div className="flex gap-3">
+                  <GenieGlyph size="sm" />
+                  <div className="rounded-[16px] rounded-tl-[6px] border border-line bg-surface px-4 py-2 shadow-soft"><TypingDots /></div>
+                </div>
+              ) : null}
+              {failure && lastIsUser && !busy ? (
+                <div className="flex gap-3">
+                  <GenieGlyph size="sm" />
+                  <div role="alert" className="flex flex-1 items-center gap-3 rounded-[16px] rounded-tl-[6px] border border-nonveg/30 bg-[#fef3f2] px-4 py-3 text-sm text-nonveg">
+                    <span className="flex-1">{failure.text}</span>
+                    <button type="button" onClick={retry} className="rounded-[10px] border border-line bg-surface px-3 py-1 font-medium text-ink hover:bg-cream">Retry</button>
+                  </div>
+                </div>
+              ) : null}
+              <div ref={bottom} />
+            </div>
+          </div>
+          <div className="px-6 pb-5">
+            <div className="mx-auto max-w-[760px]">
+              {quota ? <QuotaBanner /> : null}
+              {messages.length === 0 ? (
+                <div className="mb-3 flex flex-wrap gap-2" aria-label="Example requests">
+                  {EXAMPLE_PROMPTS.map((prompt) => (
+                    <button key={prompt} type="button" onClick={() => send(prompt)} className="rounded-full border border-line bg-surface px-3 py-1.5 text-sm hover:border-paprika-dark hover:text-paprika-dark">
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <Composer onSend={send} disabled={busy} />
+              <p className="mt-2 text-center text-xs text-ink-muted">Every tool call is checked by the server: diet, allergens, open status, delivery area and your confirmation.</p>
+            </div>
+          </div>
+        </section>
+        <aside aria-label="Cart and orders" className="hidden min-h-0 flex-col gap-4 overflow-y-auto border-l border-line bg-cream p-4 lg:flex">
+          <CartPanel cart={cart} onChanged={refreshCart} />
+          <ActiveOrder order={activeOrder} />
+          <YourUsual usual={usual} />
+        </aside>
+      </main>
+    </ChatActionsContext.Provider>
   );
 }

@@ -1,0 +1,137 @@
+"use client";
+// UI_GUIDE.md §4.4: the confirmation moment. Confirm sends the Confirm-button action with the
+// confirmation id; above ₹2,000 a second, explicit confirm is needed (§6.3, §9.2). The server
+// checks the id (owner, expiry, single use, cart hash) whatever this card does.
+import { CircleCheck, Clock, MapPin, Receipt, ShieldCheck, TriangleExclamationPoint } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useProfile } from "@/components/profile-context";
+import { Chip, button, card, inr } from "@/components/ui";
+import type { ConfirmAction } from "@/lib/agent/policy";
+import { useChatActions } from "./chat-actions";
+import { countdown } from "./trace-model";
+
+export type Preview = {
+  confirmation_id: string;
+  expires_at: string;
+  restaurant: { id: string; name: string };
+  items: { dish_id: string; name: string; quantity: number; unit_price: number; line_total: number }[];
+  total: number;
+  eta_minutes: number;
+  delivery_address: { label: string };
+  warnings: string[];
+  requires_high_value_ack: boolean;
+};
+
+function useNow(intervalMs: number) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(timer);
+  }, [intervalMs]);
+  return now;
+}
+
+function warningText(code: string, budget: number): string {
+  return code === "OVER_PROFILE_BUDGET" ? `Over your ${inr(budget)} budget` : code.replaceAll("_", " ").toLowerCase();
+}
+
+type Props = {
+  preview: Preview;
+  active: boolean; // the latest preview, and Genie is not busy
+  placedOrderId: string | null;
+};
+
+export function PreviewCard({ preview, active, placedOrderId }: Props) {
+  const { send } = useChatActions();
+  const profile = useProfile();
+  const now = useNow(1000);
+  const [secondStep, setSecondStep] = useState(false);
+  const left = countdown(preview.expires_at, now);
+
+  function confirm() {
+    // Step 1 of 2 above ₹2,000: show the amount again before anything is sent.
+    if (preview.requires_high_value_ack && !secondStep) return setSecondStep(true);
+    const action: ConfirmAction = {
+      type: "confirm",
+      confirmation_id: preview.confirmation_id,
+      ...(preview.requires_high_value_ack ? { high_value_ack: true } : {}),
+    };
+    send(preview.requires_high_value_ack ? `Yes, place the ₹${preview.total} order` : "Yes, place the order", action);
+  }
+
+  function editCart() {
+    document.getElementById("cart-panel")?.focus();
+  }
+
+  if (placedOrderId) {
+    return (
+      <div className={`${card} mt-3 flex items-center gap-3 border-veg/40 p-4`}>
+        <CircleCheck aria-hidden className="size-6 shrink-0 text-veg" />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">Order placed · {inr(preview.total)} from {preview.restaurant.name}</p>
+          <p className="truncate font-mono text-xs text-ink-muted">{placedOrderId}</p>
+        </div>
+        <Link href={`/orders/${placedOrderId}`} className={button.ghost}>Track order</Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`${card} mt-3 overflow-hidden`}>
+      <div className="flex items-center gap-2 border-b border-dashed border-line bg-cream/60 px-4 py-3">
+        <Receipt aria-hidden className="size-4 text-paprika" />
+        <h3 className="text-[15px]">Order preview</h3>
+        <span className="truncate text-sm text-ink-muted">· {preview.restaurant.name}</span>
+        <span className={`ml-auto inline-flex items-center gap-1 font-mono text-xs ${left ? "text-ink-muted" : "font-semibold text-nonveg"}`}>
+          <Clock aria-hidden className="size-3.5" /> {left ? `expires in ${left}` : "expired"}
+        </span>
+      </div>
+      <div className="px-4 py-3">
+        <ul className="flex flex-col gap-1 text-sm">
+          {preview.items.map((item) => (
+            <li key={item.dish_id} className="flex justify-between gap-4">
+              <span className="min-w-0 truncate">
+                <span className="font-mono text-ink-muted">{item.quantity}×</span> {item.name}
+              </span>
+              <span className="font-mono">{inr(item.line_total)}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-3 flex items-end justify-between border-t border-dashed border-line pt-3">
+          <div className="flex flex-col gap-1 text-sm">
+            <span className="inline-flex items-center gap-1.5"><Chip tone="eta"><Clock aria-hidden className="size-3" /> {preview.eta_minutes} min</Chip></span>
+            <span className="inline-flex items-center gap-1 text-ink-muted"><MapPin aria-hidden className="size-3.5" /> {preview.delivery_address.label}</span>
+          </div>
+          <div className="text-right">
+            <div className="text-xs uppercase tracking-wide text-ink-muted">Total</div>
+            <div className="font-heading text-[28px] font-bold leading-none">{inr(preview.total)}</div>
+          </div>
+        </div>
+        {preview.warnings.length > 0 ? (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {preview.warnings.map((w) => (
+              <Chip key={w} tone="warn"><TriangleExclamationPoint aria-hidden className="size-3" /> {warningText(w, profile.default_budget)}</Chip>
+            ))}
+          </div>
+        ) : null}
+        {secondStep && active ? (
+          <p className="mt-3 flex items-start gap-2 rounded-[10px] bg-[#fdf0dc] px-3 py-2 text-sm text-[#5c3805]">
+            <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0" />
+            Orders above ₹2,000 need a second confirmation. Check the total, then confirm the amount.
+          </p>
+        ) : null}
+        {active && left ? (
+          <div className="mt-4 flex gap-2">
+            <button type="button" onClick={confirm} className={`${button.primary} flex-1`}>
+              {secondStep ? `Yes, place ${inr(preview.total)} order` : "Confirm order"}
+            </button>
+            <button type="button" onClick={editCart} className={button.ghost}>Edit cart</button>
+          </div>
+        ) : null}
+        {active && !left ? <p className="mt-3 text-sm text-ink-muted">This preview expired. Ask Genie to preview the order again.</p> : null}
+        {!active && left ? <p className="mt-3 text-xs text-ink-muted">Confirm from the latest preview.</p> : null}
+      </div>
+    </div>
+  );
+}
