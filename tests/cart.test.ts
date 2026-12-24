@@ -82,12 +82,12 @@ describe.skipIf(!process.env.DATABASE_URL)("cart, search and menu (M2)", async (
   it("rejects a dish from a second restaurant unless replace_cart is true", async () => {
     const userId = await newUser();
     await cart.addToCart(userId, { dish_id: "D0001" }); // R001
-    expect(await errorCode(() => cart.addToCart(userId, { dish_id: "D0027" }))).toBe("CART_RESTAURANT_MISMATCH"); // R002
+    expect(await errorCode(() => cart.addToCart(userId, { dish_id: "D0606" }))).toBe("CART_RESTAURANT_MISMATCH"); // R025, also Bengaluru
     expect((await cart.viewCart(userId)).restaurant_id).toBe("R001");
 
-    const replaced = await cart.addToCart(userId, { dish_id: "D0027", replace_cart: true });
-    expect(replaced.restaurant_id).toBe("R002");
-    expect(replaced.items.map((i) => i.dish_id)).toEqual(["D0027"]);
+    const replaced = await cart.addToCart(userId, { dish_id: "D0606", replace_cart: true });
+    expect(replaced.restaurant_id).toBe("R025");
+    expect(replaced.items.map((i) => i.dish_id)).toEqual(["D0606"]);
   });
 
   it("rejects an allergen conflict with up to 3 safe alternatives in the hint", async () => {
@@ -152,7 +152,7 @@ describe.skipIf(!process.env.DATABASE_URL)("cart, search and menu (M2)", async (
     expect(view).toEqual({ restaurant_id: null, restaurant_name: null, items: [], total: 0, eta_minutes: null, warnings: [] });
 
     // After clearing, a dish from another restaurant needs no replace_cart.
-    expect((await cart.addToCart(userId, { dish_id: "D0027" })).restaurant_id).toBe("R002");
+    expect((await cart.addToCart(userId, { dish_id: "D0606" })).restaurant_id).toBe("R025");
   });
 
   it("update/remove of a dish not in the cart is NOT_FOUND", async () => {

@@ -20,6 +20,7 @@ export type ErrorCode =
   | "CART_CHANGED"
   | "HIGH_VALUE_ACK_REQUIRED"
   | "ORDER_NOT_CANCELLABLE"
+  | "OUT_OF_DELIVERY_AREA" // 409: restaurant or city outside the profile city
   | "VALIDATION_ERROR"
   | "RATE_LIMITED" // 429
   | "EMAIL_TAKEN"; // 409

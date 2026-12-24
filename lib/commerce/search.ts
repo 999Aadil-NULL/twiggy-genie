@@ -8,6 +8,7 @@ import { appliedConstraints, effectiveConstraints, isDishSafe, type Constraints 
 import { etaMinutes, roundedDistanceKm, type Point } from "./eta";
 import { AppError, parseInput } from "./errors";
 import { canTakeOrders } from "./hours";
+import { assertInDeliveryArea } from "./delivery-area";
 import { citySchema, dietSchema, getCustomer } from "./profile";
 import { closestNames, matchedTokenCount, normaliseName, parseQuery } from "./query";
 
@@ -197,6 +198,8 @@ export async function searchRestaurants(userId: string, rawArgs: unknown) {
     extraAllergens: args.extra_allergens,
   });
   const city = args.city ?? customer.city;
+  // Delivery area guardrail: no searching restaurants we could not deliver from.
+  assertInDeliveryArea(city, customer.city);
 
   const cityRestaurants = await getDb().select().from(restaurants).where(eq(restaurants.city, city));
   const cityDishes =

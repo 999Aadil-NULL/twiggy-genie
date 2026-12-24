@@ -220,6 +220,8 @@ describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", as
     expect(closed.map((r) => r.id)).toEqual(["R013", "R026", "R039", "R052", "R065", "R078", "R091", "R104", "R117"]);
     for (const restaurant of closed) {
       const [dish] = await db.select().from(schema.dishes).where(eq(schema.dishes.restaurantId, restaurant.id)).limit(1);
+      // Move the user to the restaurant's city so only the closed check can refuse it.
+      await updateProfile(userId, { city: restaurant.city as "Bengaluru" });
       expect((await caught(() => cart.addToCart(userId, { dish_id: dish.id }))).code).toBe("RESTAURANT_CLOSED");
     }
   });
