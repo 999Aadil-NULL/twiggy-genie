@@ -81,6 +81,9 @@ const searchInput = searchArgsSchema.extend({
   restaurant_name: searchArgsSchema.shape.restaurant_name.describe(
     "Exact restaurant name (case-insensitive) in the city. Unknown names return RESTAURANT_NOT_FOUND with close names.",
   ),
+  cuisine: searchArgsSchema.shape.cuisine.describe(
+    'A cuisine name such as "South Indian", "Chinese" or "Desserts". Put dish words in query and use spice_min for "spicy".',
+  ),
   city: searchArgsSchema.shape.city.describe("Defaults to the user's profile city."),
   diet: searchArgsSchema.shape.diet.describe("Can only make the profile diet stricter, never looser."),
   extra_allergens: searchArgsSchema.shape.extra_allergens.describe("Added to the profile allergens for this search."),
