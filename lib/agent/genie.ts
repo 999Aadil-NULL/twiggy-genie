@@ -68,7 +68,7 @@ const SYSTEM_PROMPT = `You are Genie, the food-ordering assistant for Twiggy.
 - Always mention the total in ₹ and the ETA in minutes. Reply in the language the user wrote in: English by default, Hinglish only if they wrote Hinglish. Be brief.`;
 
 const FRAME_INSTRUCTIONS = `Read the conversation and describe the user's LATEST message as an intent frame.
-kind: new_order (wants food), edit_cart (change quantities or items already chosen), track, cancel, or chitchat.
+kind: new_order (wants food, even vaguely: "something nice", "I'm hungry"), edit_cart (change quantities or items already chosen), track, cancel, or chitchat (greetings, thanks, questions not about ordering).
 Adding a newly named dish ("add one Jeera Rice") is new_order; edit_cart is only for changing what is already chosen.
 target: the dish, cuisine or restaurant they named (e.g. "paneer biryani", "chinese", "Spice House 7"), else null. Words like "something nice" are not a target.
 target_type: dish, cuisine or restaurant for target, else null.
@@ -124,15 +124,24 @@ async function extractFrame(model: ReturnType<typeof getModel>, messages: GenieM
     .map((m) => `${m.role === "user" ? "User" : "Genie"}: ${textOf(m)}`)
     .filter((line) => !line.endsWith(": "))
     .join("\n");
-  const { output } = await generateText({
-    model,
-    instructions: FRAME_INSTRUCTIONS,
-    prompt: transcript,
-    output: Output.object({ schema: intentFrameSchema }),
-    providerOptions: PROVIDER_OPTIONS,
-    maxRetries: 0, // the fallback model does its own retry
-  });
-  return output;
+  const attempt = async () => {
+    const { output } = await generateText({
+      model,
+      instructions: FRAME_INSTRUCTIONS,
+      prompt: transcript,
+      output: Output.object({ schema: intentFrameSchema }),
+      providerOptions: PROVIDER_OPTIONS,
+      maxRetries: 0, // the fallback model does its own retry
+    });
+    return output;
+  };
+  try {
+    return await attempt();
+  } catch (error) {
+    // Small models sometimes echo the schema instead of filling it; one retry usually fixes it.
+    if (error instanceof AllProvidersExhaustedError) throw error;
+    return attempt();
+  }
 }
 
 async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: number) {
