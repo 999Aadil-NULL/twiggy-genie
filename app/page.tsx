@@ -207,7 +207,7 @@ export default async function Home() {
                   <p className="text-sm font-medium">Eval token (no login, fresh test user)</p>
                   <CopyButton text={evalTokenCurl(origin)} />
                 </div>
-                <pre className="overflow-x-auto rounded-[10px] bg-trace-bg p-3 font-mono text-[12.5px] leading-relaxed">{evalTokenCurl(origin)}</pre>
+                <pre className="whitespace-pre-wrap break-all rounded-[10px] bg-trace-bg p-3 font-mono text-[12.5px] leading-relaxed">{evalTokenCurl(origin)}</pre>
               </div>
             </div>
             <SnippetTabs snippets={mcpSnippets(origin)} />
