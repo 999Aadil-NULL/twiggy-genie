@@ -179,7 +179,11 @@ async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: nu
       matches: exactMatchLabels(frame.target, results),
     };
   }
-  return { facts, unrecognised: (quick.ok ? quick.data.applied_constraints?.unrecognised_allergens : null) ?? [] };
+  return {
+    facts,
+    city: quick.ok ? (quick.data.city as string) : null,
+    unrecognised: (quick.ok ? quick.data.applied_constraints?.unrecognised_allergens : null) ?? [],
+  };
 }
 
 function cartSummary(cart: ToolCallResult): string {
@@ -259,6 +263,7 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         // confirmation, not a new request), and plain track/cancel requests are matched by rules.
         let decision: Decision = { action: "ACT" };
         let unrecognised: string[] = [];
+        let city: string | null = null;
         const cartItemCount = cart.ok ? cart.data.items.length : 0;
         const byRule = input.ruleFrames === false ? null : ruleFrame(latestText);
         if (!confirmed && byRule) {
@@ -268,6 +273,7 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
           const gathered = await gatherFacts(mcp, frame, cartItemCount);
           decision = decide(frame, gathered.facts);
           unrecognised = gathered.unrecognised;
+          city = gathered.city;
         }
         // "start" first: data parts sent before it are dropped by the UI stream reader.
         writer.write({ type: "start" });
@@ -281,6 +287,8 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         const tools = guardHighValueAck(pick(allTools, allowed), isHighValueAck(latestText, input.action));
 
         const notes = [cartSummary(cart), policyNote(decision)];
+        // Models invent a city otherwise (eval S1 searched Delhi for a Bengaluru user).
+        if (city) notes.push(`The user's delivery city is ${city}. Never pass city to search_restaurants; it defaults to ${city}.`);
         if (unrecognised.length > 0) {
           notes.push(`The profile lists allergens the dataset can't check: ${unrecognised.join(", ")}. Tell the user these can't be verified.`);
         }
