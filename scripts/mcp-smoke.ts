@@ -260,7 +260,8 @@ async function unauthenticated(era: Era): Promise<void> {
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
     });
     expect(response.status === 401, `HTTP ${response.status}`);
-    expect(/^Bearer/.test(response.headers.get("www-authenticate") ?? ""), "no Bearer challenge");
+    const challenge = response.headers.get("www-authenticate");
+    expect(challenge === 'Bearer realm="twiggy"', `challenge: ${challenge}`);
   });
 }
 
