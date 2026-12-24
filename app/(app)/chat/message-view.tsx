@@ -38,10 +38,11 @@ type Props = {
   streaming: boolean; // Genie is still writing this message
   turnMs: number | null;
   placedOrders: Map<string, string>;
+  limit?: number | null; // the user's stated whole-order limit at this message
   error?: { text: string; onRetry: () => void } | null;
 };
 
-export function MessageView({ message, latest, streaming, turnMs, placedOrders, error }: Props) {
+export function MessageView({ message, latest, streaming, turnMs, placedOrders, limit = null, error }: Props) {
   const { send, busy } = useChatActions();
   if (message.role === "user") {
     return (
@@ -66,7 +67,7 @@ export function MessageView({ message, latest, streaming, turnMs, placedOrders, 
         {shown?.toolName === "search_restaurants" ? <SearchResults data={data} /> : null}
         {shown?.toolName === "get_menu" ? <MenuResults data={data} /> : null}
         {shown?.toolName === "preview_order" ? (
-          <PreviewCard preview={data as Preview} active={latest && !busy} placedOrderId={placedOrders.get((data as Preview).confirmation_id) ?? null} />
+          <PreviewCard preview={data as Preview} active={latest && !busy} placedOrderId={placedOrders.get((data as Preview).confirmation_id) ?? null} limit={limit} />
         ) : null}
         {options.length > 0 ? (
           <div className="mt-3 flex flex-wrap gap-2" aria-label="Quick answers">

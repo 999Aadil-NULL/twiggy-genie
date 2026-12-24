@@ -83,6 +83,7 @@ export function resultSummary(toolName: string, data: any): string {
 
 // Short reason for a blocked row, e.g. "ALLERGEN_CONFLICT (peanut)".
 function errorSummary(code: string, details: any): string {
+  if (details?.cart_total !== undefined && details?.max_total !== undefined) return `${code} (₹${details.cart_total} > ₹${details.max_total})`;
   const extra = details?.conflicting_allergens?.join(", ") ?? (details?.veg_type ? `${details.veg_type} on ${details.diet}` : null);
   return extra ? `${code} (${extra})` : code;
 }
@@ -164,6 +165,17 @@ export function placedOrders(messages: GenieMessage[]): Map<string, string> {
     }
   }
   return placed;
+}
+
+// The whole-order limit (₹) in force at each message: the latest one the user stated, carried
+// forward until a later turn states another.
+export function limitsByMessage(messages: GenieMessage[]): (number | null)[] {
+  let current: number | null = null;
+  return messages.map((message) => {
+    const limit = policyOf(message)?.limit;
+    if (typeof limit === "number") current = limit;
+    return current;
+  });
 }
 
 export const QUOTA_PREFIX = "Genie is out of free AI quota";
