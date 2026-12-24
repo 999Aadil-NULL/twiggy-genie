@@ -20,6 +20,34 @@ export const intentFrameSchema = z.object({
 });
 export type IntentFrame = z.infer<typeof intentFrameSchema>;
 
+// Quota thrift: short, unambiguous track/cancel requests are recognised by rules, so they
+// cost no LLM call. Anything else (or anything negated) still goes to the LLM frame.
+const TRACK_PATTERN = /\b(track|where('?s| is)|status|kahan|kab aayega|eta)\b/i;
+const CANCEL_PATTERN = /\bcancel\b/i;
+// "my order", "the order", "order status", "order kahan hai": the order already placed.
+const ORDER_WORD = /\b(my|the|this|last|latest|current|mera|meri|mere)\s+order\b|\border\s+(status|kahan|kab)\b|\btrack\s+order\b/i;
+const NEGATION = /\b(don'?t|do not|not|never|mat|nahi|na)\b/i;
+const RULE_FRAME_MAX_WORDS = 8;
+
+export function ruleFrame(text: string): IntentFrame | null {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length > RULE_FRAME_MAX_WORDS) return null;
+  if (!ORDER_WORD.test(text) || NEGATION.test(text)) return null;
+  const kind = CANCEL_PATTERN.test(text) ? "cancel" : TRACK_PATTERN.test(text) ? "track" : null;
+  if (!kind) return null;
+  return {
+    kind,
+    target: null,
+    target_type: null,
+    quantity: null,
+    max_total: null,
+    max_eta: null,
+    extra_allergens: [],
+    diet_override: null,
+    refers_to_cart: false,
+  };
+}
+
 // ---- Step B: facts gathered through MCP, then a deterministic decision ----
 
 export type PolicyFacts = {
