@@ -78,7 +78,7 @@ describe.skipIf(!process.env.DATABASE_URL)("LLM calls per turn (quota thrift)", 
   // Genie's MCP client talks to the /mcp route in this process.
   const inProcessFetch = (async (url: string | URL | Request, init?: RequestInit) => mcpRoute.POST(new Request(url, init))) as typeof fetch;
 
-  async function runConversation(turns: Turn[], ruleFrames: boolean) {
+  async function runConversation(turns: Turn[], modes: { ruleFrames: boolean; toolFiltering: boolean }) {
     const userId = await createUserWithProfile({
       email: null, passwordHash: null, name: null, isEval: true, diet: "veg", allergens: [], city: "Bengaluru",
     });
@@ -100,14 +100,15 @@ describe.skipIf(!process.env.DATABASE_URL)("LLM calls per turn (quota thrift)", 
         action,
         createModel: llm.createModel,
         fetch: inProcessFetch,
-        ruleFrames,
+        ruleFrames: modes.ruleFrames,
+        toolFiltering: modes.toolFiltering,
         onLlmCall: (call) => counts[call.purpose]++,
       });
       expect(result.error).toBeNull();
       if (result.message) history.push(result.message);
       perTurn.push({ text: turn.text, ...counts, tools: result.tools.map((t) => `${t.toolName}:${t.ok ? "ok" : t.errorCode}`) });
     }
-    return perTurn;
+    return Object.assign(perTurn, { toolSends: llm.toolSends });
   }
 
   it("rules skip the frame call on track/cancel; confirmations never had one; tools still run", async () => {
@@ -115,8 +116,8 @@ describe.skipIf(!process.env.DATABASE_URL)("LLM calls per turn (quota thrift)", 
     let before = { calls: 0, turns: 0 };
     let after = { calls: 0, turns: 0 };
     for (const [index, turns] of CONVERSATIONS.entries()) {
-      const was = await runConversation(turns, false);
-      const now = await runConversation(turns, true);
+      const was = await runConversation(turns, { ruleFrames: false, toolFiltering: true });
+      const now = await runConversation(turns, { ruleFrames: true, toolFiltering: true });
       before = { calls: before.calls + was.reduce((n, t) => n + t.frame + t.step, 0), turns: before.turns + was.length };
       after = { calls: after.calls + now.reduce((n, t) => n + t.frame + t.step, 0), turns: after.turns + now.length };
       for (const [i, t] of now.entries()) {
@@ -132,5 +133,28 @@ describe.skipIf(!process.env.DATABASE_URL)("LLM calls per turn (quota thrift)", 
     report.push(`average LLM calls per turn: before ${avgBefore.toFixed(2)}, after ${avgAfter.toFixed(2)} over ${after.turns} turns`);
     console.info(report.join("\n"));
     expect(avgAfter).toBeLessThan(avgBefore);
+  }, 120_000);
+
+  // Token estimate = JSON characters / 4 (a rough rule of thumb; the fake model has no tokenizer).
+  it("per-turn tool filtering sends fewer tool definitions per step call, with the same tool calls", async () => {
+    const all: { before: { count: number; chars: number }[]; after: { count: number; chars: number }[] } = { before: [], after: [] };
+    for (const turns of CONVERSATIONS) {
+      const was = await runConversation(turns, { ruleFrames: true, toolFiltering: false });
+      const now = await runConversation(turns, { ruleFrames: true, toolFiltering: true });
+      expect(now.map((t) => t.tools)).toEqual(was.map((t) => t.tools)); // behaviour unchanged
+      expect(now.flatMap((t) => t.tools).every((tool) => tool.endsWith(":ok"))).toBe(true);
+      all.before.push(...was.toolSends);
+      all.after.push(...now.toolSends);
+    }
+    const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    const tokens = (sends: { chars: number }[]) => avg(sends.map((s) => s.chars / 4));
+    const before = tokens(all.before);
+    const after = tokens(all.after);
+    console.info(
+      `tool definitions per step call: before ${avg(all.before.map((s) => s.count)).toFixed(1)} tools ≈ ${before.toFixed(0)} tokens, ` +
+        `after ${avg(all.after.map((s) => s.count)).toFixed(1)} tools ≈ ${after.toFixed(0)} tokens ` +
+        `(saving ≈ ${(before - after).toFixed(0)} tokens, ${Math.round((100 * (before - after)) / before)}% per call, over ${all.after.length} calls)`,
+    );
+    expect(after).toBeLessThan(before);
   }, 120_000);
 });
