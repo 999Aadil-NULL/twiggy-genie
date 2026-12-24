@@ -11,7 +11,7 @@
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "db:push": "drizzle-kit push",
+    "db:push": "tsx --env-file-if-exists=.env.local scripts/db-push.ts",
     "db:seed": "tsx --env-file-if-exists=.env.local lib/db/seed.ts"
   },
   "dependencies": {
