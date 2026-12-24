@@ -138,12 +138,17 @@ export function writeSummary(baseline: SummaryRun, postFix: SummaryRun | null, s
   const parts = ["# Genie eval summary", ""];
   if (postFix) {
     const rerun = new Map(postFix.results.records.map((r) => [r.key, r]));
-    const combined = baseline.results.records.map((r) => rerun.get(r.key) ?? r);
+    const inBaseline = new Set(baseline.results.records.map((r) => r.key));
+    // Baseline records, replaced by their rerun where one exists, plus intents only run after the fixes.
+    const combined = [
+      ...baseline.results.records.map((r) => rerun.get(r.key) ?? r),
+      ...postFix.results.records.filter((r) => !inBaseline.has(r.key)),
+    ];
     parts.push(
-      "| Run | Task success | Constraint violations |",
-      "|---|---|---|",
-      `| Baseline | ${pass(baseline.results.records)}/${baseline.results.records.length} | ${violations(baseline.results.records)} |`,
-      `| After fixes (failed intents rerun: ${postFix.results.records.length}/${postFix.keys.length}) | ${pass(combined)}/${combined.length} | ${violations(combined)} |`,
+      "| Run | Task success | Constraint violations | Intents recorded |",
+      "|---|---|---|---|",
+      `| Baseline | ${pass(baseline.results.records)}/${baseline.results.records.length} | ${violations(baseline.results.records)} | ${baseline.results.records.length}/${baseline.keys.length} |`,
+      `| After fixes (failed + never-run intents rerun: ${postFix.results.records.length}/${postFix.keys.length}) | ${pass(combined)}/${combined.length} | ${violations(combined)} | ${combined.length}/${baseline.keys.length} |`,
       "",
     );
   }
