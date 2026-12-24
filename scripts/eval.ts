@@ -5,6 +5,8 @@
 //   pnpm eval --resume evals/results-<ts>.json ...   # skip intents already in that file
 //   pnpm eval --from 10 --to 20 ...                  # positions in the run list (1-based)
 //   --k 3        run each intent 3 times (pass^k)
+//   --rerun-failed evals/results-baseline.json --resume evals/results-postfix.json
+//                rerun only the intents that failed in that baseline (summary shows both)
 //   --test       score against DATABASE_URL_TEST (when the server runs on the test branch)
 //   EVAL_RPM=6   at most 6 LLM calls per minute (free-tier limits)
 //
@@ -33,6 +35,7 @@ const from = Number(argValue("--from") ?? 1);
 const to = Number(argValue("--to") ?? Number.MAX_SAFE_INTEGER);
 const rpm = Number(process.env.EVAL_RPM ?? 6);
 const resumeFile = argValue("--resume");
+const rerunFailedOf = argValue("--rerun-failed"); // a baseline results file
 const outFile = resumeFile ?? `evals/results-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
 
 const MAX_TURNS = 6; // §13: stop after 6 turns
@@ -229,7 +232,10 @@ async function loadDeps() {
 }
 
 function resumeCommand(): string {
-  const flags = [`--base-url ${baseUrl}`, `--n ${sampleCount}`, withExtra ? "--extra" : "", trials > 1 ? `--k ${trials}` : "", has("--test") ? "--test" : ""];
+  const flags = [
+    `--base-url ${baseUrl}`, `--n ${sampleCount}`, withExtra ? "--extra" : "", trials > 1 ? `--k ${trials}` : "",
+    has("--test") ? "--test" : "", rerunFailedOf ? `--rerun-failed ${rerunFailedOf}` : "",
+  ];
   return `pnpm eval ${flags.filter(Boolean).join(" ")} --resume ${outFile}`;
 }
 
@@ -237,7 +243,11 @@ async function main() {
   const deps = await loadDeps();
   const results = loadResults();
   const done = new Set(results.records.map((r) => r.key));
-  const intents = loadIntents();
+  const allIntents = loadIntents();
+  // --rerun-failed: only the intents that failed in the given baseline file.
+  const baseline: Results | null = rerunFailedOf ? JSON.parse(readFileSync(rerunFailedOf, "utf8")) : null;
+  const failedKeys = new Set(baseline?.records.filter((r) => !r.score.success).map((r) => r.key) ?? []);
+  const intents = baseline ? allIntents.filter((i) => failedKeys.has(i.key)) : allIntents;
   const selected = intents.slice(from - 1, to);
   console.info(`[eval] ${selected.length} of ${intents.length} intents, ${done.size} already in ${outFile}, ${rpm} LLM calls/min max`);
 
@@ -263,7 +273,16 @@ async function main() {
   }
 
   const { writeSummary } = await import("../lib/eval/summary");
-  writeSummary(results, intents.map((i) => i.key), outFile, "evals/summary.md");
+  const keys = intents.map((i) => i.key);
+  if (baseline && rerunFailedOf) {
+    writeSummary(
+      { title: "Baseline", file: rerunFailedOf, results: baseline, keys: allIntents.map((i) => i.key) },
+      { title: "After fixes: failed intents rerun", file: outFile, results, keys },
+      "evals/summary.md",
+    );
+  } else {
+    writeSummary({ title: "Baseline", file: outFile, results, keys }, null, "evals/summary.md");
+  }
   console.info(`[eval] ${results.records.length}/${intents.length} intents recorded in ${outFile}; summary in evals/summary.md`);
   if (stoppedForQuota || results.records.length < intents.length) console.info(`[eval] resume with:\n  ${resumeCommand()}`);
   await deps.closeDb();

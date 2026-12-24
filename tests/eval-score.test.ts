@@ -92,10 +92,10 @@ describe("summary", () => {
       llmCalls: [{ purpose: "step", provider: "groq:a", ms: 400 }], usage: { inputTokens: 10, outputTokens: 2 },
       score: { success: true, violations: 0, checks: {} }, ms: 3000,
     };
-    const md = buildSummary({ baseUrl: "http://x", chain: "groq:a", rpm: 6, trials: 1, records: [record] }, ["S1#1", "S2#1"], {});
+    const md = buildSummary({ baseUrl: "http://x", chain: "groq:a", rpm: 6, trials: 1, records: [record] }, ["S1#1", "S2#1"], {}, "Baseline");
     expect(md).toContain("Partial run: 1 of 2");
     expect(md).toContain("S2#1");
     expect(md).toContain("| groq:a | 1 |");
-    expect(md).toContain("n/a: no documented list price");
+    expect(md).toContain("tokens only");
   });
 });
