@@ -2,6 +2,17 @@
 // and the profile page (which fills in a freshly created token).
 export const TOKEN_PLACEHOLDER = "tg_YOUR_TOKEN";
 
+/**
+ * The public origin of a request. Behind Vercel's proxy the visible host and scheme arrive
+ * in x-forwarded-* headers; locally only `host` is set and the scheme is plain http.
+ */
+export function requestOrigin(h: { get(name: string): string | null }): string {
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const local = /^(localhost|127\.0\.0\.1)(:|$)/.test(host);
+  const proto = h.get("x-forwarded-proto") ?? (local ? "http" : "https");
+  return `${proto.split(",")[0].trim()}://${host.split(",")[0].trim()}`;
+}
+
 export type Snippet = { id: string; label: string; language: string; code: string };
 
 export function mcpSnippets(origin: string, token: string = TOKEN_PLACEHOLDER): Snippet[] {
