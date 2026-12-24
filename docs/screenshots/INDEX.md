@@ -22,8 +22,8 @@ Taken locally (`pnpm dev` on the Neon test branch) in headless Chrome at 1440 ×
 |---|---|
 | `ui-landing.png` | Landing: hero with a static chat turn (trace + blocked allergen row), three pieces, guardrail tiles, connect section, eval numbers (marked provisional until the next eval run). |
 | `ui-chat-empty.png` | Empty chat with example prompts; sidebar with an active order (live SSE) and "your usual". |
-| `ui-chat-trace.png` | A turn with dish cards from `search_restaurants`, and the expanded tool trace with a **BLOCKED** `add_to_cart` row (`ALLERGEN_CONFLICT (peanut)`). |
-| `ui-chat-preview.png` | Preview card: items, total, ETA, address, over-budget warning, expiry countdown, Confirm / Edit cart. |
+| `ui-chat-trace.png` | (Dev-mode capture; its fixture added 2 × ₹286 = ₹572 for "under ₹300", which Genie can no longer do: add_to_cart now uses the requested quantity and previews over the stated limit are held. To be replaced by the human's live-site screenshots.) A turn with dish cards from `search_restaurants`, and the expanded tool trace with a **BLOCKED** `add_to_cart` row (`ALLERGEN_CONFLICT (peanut)`). |
+| `ui-chat-preview.png` | (Same dev fixture as above; to be replaced.) Preview card: items, total, ETA, address, over-budget warning, expiry countdown, Confirm / Edit cart. |
 | `ui-orders.png` | Orders list with filter tabs (all / active / delivered / cancelled). |
 | `ui-order-detail.png` | Order detail: live stepper with timestamps, simulated ETA, items, address. |
 | `ui-profile.png` | Profile form (diet segmented control, allergen chips incl. an unverifiable one) and MCP access (token, snippets, token list). |

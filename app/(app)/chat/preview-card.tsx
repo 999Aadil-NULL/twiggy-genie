@@ -40,14 +40,16 @@ type Props = {
   preview: Preview;
   active: boolean; // the latest preview, and Genie is not busy
   placedOrderId: string | null;
+  limit: number | null; // the whole-order max the user stated in this conversation, if any
 };
 
-export function PreviewCard({ preview, active, placedOrderId }: Props) {
+export function PreviewCard({ preview, active, placedOrderId, limit }: Props) {
   const { send } = useChatActions();
   const profile = useProfile();
   const now = useNow(1000);
   const [secondStep, setSecondStep] = useState(false);
   const left = countdown(preview.expires_at, now);
+  const overLimit = limit !== null && preview.total > limit;
 
   function confirm() {
     // Step 1 of 2 above ₹2,000: show the amount again before anything is sent.
@@ -108,8 +110,9 @@ export function PreviewCard({ preview, active, placedOrderId }: Props) {
             <div className="font-heading text-[28px] font-bold leading-none">{inr(preview.total)}</div>
           </div>
         </div>
-        {preview.warnings.length > 0 ? (
+        {preview.warnings.length > 0 || overLimit ? (
           <div className="mt-3 flex flex-wrap gap-1.5">
+            {overLimit ? <Chip tone="warn"><TriangleExclamationPoint aria-hidden className="size-3" /> Over your {inr(limit!)} limit</Chip> : null}
             {preview.warnings.map((w) => (
               <Chip key={w} tone="warn"><TriangleExclamationPoint aria-hidden className="size-3" /> {warningText(w, profile.default_budget)}</Chip>
             ))}

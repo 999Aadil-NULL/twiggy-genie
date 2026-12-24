@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { ChatActionsContext } from "../app/(app)/chat/chat-actions";
 import { MessageView } from "../app/(app)/chat/message-view";
 import { YourUsual } from "../app/(app)/chat/sidebar";
-import { countdown, isQuotaMessage, placedOrders, traceRows, traceSummary } from "../app/(app)/chat/trace-model";
+import { countdown, isQuotaMessage, limitsByMessage, placedOrders, traceRows, traceSummary } from "../app/(app)/chat/trace-model";
 import { ProfileProvider } from "../components/profile-context";
 import type { GenieMessage } from "../lib/agent/genie";
 import type { ProfileView } from "../lib/commerce/profile";
@@ -55,11 +55,11 @@ const ASSISTANT: GenieMessage = {
   ],
 };
 
-function render(message: GenieMessage, options: { latest?: boolean; busy?: boolean; placed?: Map<string, string>; send?: (t: string) => void } = {}) {
+function render(message: GenieMessage, options: { latest?: boolean; busy?: boolean; placed?: Map<string, string>; send?: (t: string) => void; limit?: number | null } = {}) {
   return renderToStaticMarkup(
     <ProfileProvider profile={PROFILE}>
       <ChatActionsContext.Provider value={{ send: options.send ?? (() => {}), busy: options.busy ?? false, refreshCart: () => {}, note: () => {} }}>
-        <MessageView message={message} latest={options.latest ?? true} streaming={false} turnMs={1400} placedOrders={options.placed ?? new Map()} />
+        <MessageView message={message} latest={options.latest ?? true} streaming={false} turnMs={1400} placedOrders={options.placed ?? new Map()} limit={options.limit ?? null} />
       </ChatActionsContext.Provider>
     </ProfileProvider>,
   );
@@ -129,6 +129,22 @@ describe("chat message rendering", () => {
     expect(placed).toContain("Order placed");
     expect(placed).toContain('href="/orders/ord_1"');
     expect(placed).not.toContain("Confirm order");
+  });
+
+  it('preview over the stated limit shows "Over your ₹X limit"; within it, no chip', () => {
+    const message: GenieMessage = { id: "a7", role: "assistant", parts: [tool("t7", "preview_order", {}, ok({ ...PREVIEW, warnings: [] }))] };
+    expect(render(message, { limit: 300 })).toContain("Over your ₹300 limit"); // total ₹544
+    expect(render(message, { limit: 600 })).not.toContain("limit");
+    expect(render(message)).not.toContain("Over your");
+  });
+
+  it("the limit carries forward from the turn that stated it; OVER_LIMIT rows summarise the totals", () => {
+    const withLimit: GenieMessage = { id: "p1", role: "assistant", parts: [{ type: "data-policy", data: { decision: "ACT", detail: "", provider: null, limit: 300 } }] };
+    const without: GenieMessage = { id: "p2", role: "assistant", parts: [{ type: "data-policy", data: { decision: "ACT", detail: "", provider: null } }] };
+    expect(limitsByMessage([without, withLimit, without])).toEqual([null, 300, 300]);
+    const held = { isError: true, structuredContent: { error: { code: "OVER_LIMIT", message: "", details: { cart_total: 572, max_total: 300, cheaper: [] } } } };
+    const row = traceRows({ id: "h", role: "assistant", parts: [tool("t8", "preview_order", {}, held)] })[0];
+    expect(row).toMatchObject({ state: "error", summary: "OVER_LIMIT (₹572 > ₹300)" }); // Genie's check, not a server guardrail
   });
 
   it("an expired preview offers no Confirm", () => {

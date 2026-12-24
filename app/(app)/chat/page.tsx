@@ -9,7 +9,7 @@ import { ChatActionsContext, type NoteTone } from "./chat-actions";
 import { Composer, EXAMPLE_PROMPTS } from "./composer";
 import { MessageView, TypingDots } from "./message-view";
 import { ActiveOrder, CartPanel, YourUsual, type Cart, type OrderRow } from "./sidebar";
-import { isQuotaMessage, placedOrders } from "./trace-model";
+import { isQuotaMessage, limitsByMessage, placedOrders } from "./trace-model";
 import { useGenieChat } from "./use-genie-chat";
 
 const FINAL = new Set(["DELIVERED", "CANCELLED"]);
@@ -96,6 +96,7 @@ export default function ChatPage() {
   }, [finishedTools, refreshCart]);
 
   const placed = useMemo(() => placedOrders(messages), [messages]);
+  const limits = useMemo(() => limitsByMessage(messages), [messages]);
   const lastAssistant = messages.findLastIndex((m) => m.role === "assistant");
   const lastIsUser = messages.length > 0 && messages[messages.length - 1].role === "user";
   const quota = isQuotaMessage(error);
@@ -123,6 +124,7 @@ export default function ChatPage() {
                   streaming={busy && index === messages.length - 1}
                   turnMs={turnMs[message.id] ?? null}
                   placedOrders={placed}
+                  limit={limits[index]}
                   error={index === lastAssistant && !lastIsUser && !busy ? failure : null}
                 />,
                 ...notesAfter(index + 1),
