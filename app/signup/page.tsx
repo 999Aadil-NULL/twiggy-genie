@@ -1,25 +1,24 @@
 "use client";
-
+// Sign-up includes diet and allergens so a new user starts with a full profile (§8).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ALLERGENS, DIETS } from "@/lib/commerce/diet";
+import { AuthCard, authErrorText, inputClass } from "@/components/auth-card";
+import { AllergenChips, DietControl } from "@/components/profile-fields";
+import { button } from "@/components/ui";
 import { CITIES } from "@/lib/config";
 
 export default function SignupPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [diet, setDiet] = useState("veg");
   const [allergens, setAllergens] = useState<string[]>([]);
-
-  function toggleAllergen(allergen: string) {
-    setAllergens((current) =>
-      current.includes(allergen) ? current.filter((a) => a !== allergen) : [...current, allergen],
-    );
-  }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setPending(true);
     const form = new FormData(event.currentTarget);
     const response = await fetch("/api/auth/signup", {
       method: "POST",
@@ -29,65 +28,54 @@ export default function SignupPage() {
         email: form.get("email"),
         password: form.get("password"),
         city: form.get("city"),
-        diet: form.get("diet"),
+        diet,
         allergens,
       }),
     });
+    setPending(false);
     if (response.ok) router.push("/chat");
-    else setError((await response.json()).error?.message ?? "Sign-up failed.");
+    else setError(authErrorText((await response.json().catch(() => null))?.error));
   }
 
   return (
-    <main className="mx-auto max-w-md p-8">
-      <h1 className="mb-6 text-2xl font-bold">Create your account</h1>
+    <AuthCard
+      title="Create your account"
+      subtitle="Your diet and allergens are checked by the server on every order."
+      footer={<>Already have an account? <Link href="/login" className="font-semibold text-paprika-dark hover:underline">Log in</Link></>}
+    >
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
-        <input name="name" placeholder="Name" required className="rounded border p-2" />
-        <input name="email" type="email" placeholder="Email" required className="rounded border p-2" />
-        <input
-          name="password"
-          type="password"
-          placeholder="Password (8+ characters)"
-          minLength={8}
-          required
-          className="rounded border p-2"
-        />
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          Name
+          <input name="name" autoComplete="name" required className={inputClass} />
+        </label>
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          Email
+          <input name="email" type="email" autoComplete="email" required className={inputClass} />
+        </label>
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          Password
+          <input name="password" type="password" autoComplete="new-password" minLength={8} required aria-describedby="password-hint" className={inputClass} />
+          <span id="password-hint" className="text-xs font-normal text-ink-muted">At least 8 characters.</span>
+        </label>
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
           City
-          <select name="city" className="rounded border p-2">
+          <select name="city" defaultValue="Bengaluru" className={inputClass}>
             {CITIES.map((city) => (
               <option key={city}>{city}</option>
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Diet
-          <select name="diet" className="rounded border p-2">
-            {DIETS.map((diet) => (
-              <option key={diet}>{diet}</option>
-            ))}
-          </select>
-        </label>
-        <fieldset className="text-sm">
-          <legend className="mb-1">Allergies</legend>
-          <div className="flex flex-wrap gap-3">
-            {ALLERGENS.map((allergen) => (
-              <label key={allergen} className="flex items-center gap-1">
-                <input
-                  type="checkbox"
-                  checked={allergens.includes(allergen)}
-                  onChange={() => toggleAllergen(allergen)}
-                />
-                {allergen}
-              </label>
-            ))}
-          </div>
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-medium">Diet</legend>
+          <DietControl name="diet" value={diet} onChange={setDiet} />
         </fieldset>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <button className="rounded bg-black p-2 text-white">Sign up</button>
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-medium">Allergens to avoid</legend>
+          <AllergenChips selected={allergens} extra={[]} onToggle={(a) => setAllergens((list) => (list.includes(a) ? list.filter((x) => x !== a) : [...list, a]))} />
+        </fieldset>
+        {error ? <p role="alert" className="text-sm text-nonveg">{error}</p> : null}
+        <button disabled={pending} className={`${button.primary} mt-1 w-full`}>{pending ? "Creating account…" : "Create account"}</button>
       </form>
-      <p className="mt-4 text-sm">
-        Already have an account? <Link href="/login" className="underline">Log in</Link>
-      </p>
-    </main>
+    </AuthCard>
   );
 }

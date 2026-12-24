@@ -1,1 +1,124 @@
 @import "tailwindcss";
+
+/* UI_GUIDE.md §2: design tokens. Utilities: bg-cream, text-ink, border-line, bg-paprika, ... */
+@theme {
+  --color-cream: #fff8f0;
+  --color-surface: #ffffff;
+  --color-ink: #1f1a17;
+  --color-ink-muted: #6b625c;
+  --color-line: #ece3d8;
+  --color-paprika: #d9480f;
+  --color-paprika-dark: #b83a0b;
+  --color-turmeric: #f2a541;
+  --color-veg: #1e7b45;
+  --color-nonveg: #b42318;
+  --color-egg: #c27c0e;
+  --color-trace-bg: #f6f3ee;
+  --color-trace-ink: #2b2622;
+  --color-info: #2563eb;
+
+  --radius-card: 16px;
+  --radius-btn: 12px;
+  --shadow-soft: 0 1px 2px rgb(31 26 23 / 0.06), 0 4px 16px rgb(31 26 23 / 0.06);
+}
+
+/* Fonts come from next/font (app/layout.tsx) as CSS variables, so they are read at runtime. */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-bricolage), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    background: var(--color-cream);
+    color: var(--color-ink);
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  h1 {
+    font-size: 28px;
+  }
+  h2 {
+    font-size: 22px;
+  }
+  h3 {
+    font-size: 18px;
+    font-weight: 600;
+  }
+  /* Focus: 2px paprika ring + 2px offset on every interactive element. */
+  :focus-visible {
+    outline: 2px solid var(--color-paprika);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role="button"],
+  summary {
+    cursor: pointer;
+  }
+}
+
+@keyframes genie-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+.typing-dot {
+  animation: genie-dot 1.2s infinite ease-in-out;
+}
+
+@keyframes genie-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+.live-dot {
+  animation: genie-pulse 2s infinite ease-in-out;
+}
+
+/* Skeleton shimmer for loading cards (fixed heights, so no layout shift). */
+.skeleton {
+  background: linear-gradient(90deg, #f1ebe3 25%, #f8f3ec 50%, #f1ebe3 75%);
+  background-size: 200% 100%;
+  animation: genie-shimmer 1.4s infinite linear;
+  border-radius: 8px;
+}
+@keyframes genie-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "provisional": true,
+  "label": "Baseline + reruns after fixes",
+  "intents_recorded": 36,
+  "intents_total": 39,
+  "passed": 29,
+  "success_rate": 81,
+  "violations": 0,
+  "avg_tool_calls": 1.9,
+  "latency_p50_s": 31.6,
+  "latency_p95_s": 501.8
+}

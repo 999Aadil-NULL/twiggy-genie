@@ -21,7 +21,7 @@ export default defineConfig({
     alias: { "@": resolve(__dirname) }, // same "@/..." imports as tsconfig paths
   },
   test: {
-    include: ["tests/**/*.test.ts"],
+    include: ["tests/**/*.test.{ts,tsx}"],
     environment: "node",
     // DB tests make many round trips to Neon (Singapore); 5 s default is too tight.
     testTimeout: 30_000,

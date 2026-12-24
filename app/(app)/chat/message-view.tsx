@@ -1,133 +1,94 @@
 "use client";
-// One chat message: text, a readable tool-call trace (with the LLM provider of each step),
-// and the preview card with Confirm / Cancel (§9.1, §9.2).
-import { useState } from "react";
+// One chat message (UI_GUIDE.md §4.1–4.4): bubble text, cards from tool results, the
+// preview card, clarifying option chips and the tool trace.
+import { RefreshCw } from "lucide-react";
+import { GenieGlyph } from "@/components/ui";
 import type { GenieMessage } from "@/lib/agent/genie";
-import type { ConfirmAction } from "@/lib/agent/policy";
+import { useChatActions } from "./chat-actions";
+import { PreviewCard, type Preview } from "./preview-card";
+import { MenuResults, SearchResults } from "./result-cards";
+import { ToolTrace } from "./tool-trace";
+import { isOkResult, policyOf, providersOf, structuredOf, textOf, traceRows, type ToolPart } from "./trace-model";
 
-type Part = GenieMessage["parts"][number];
-type ToolPart = Extract<Part, { type: "dynamic-tool" }>;
-type ToolOutput = { isError?: boolean; structuredContent?: any; content?: { text?: string }[] };
+const OPTION_DECISIONS = new Set(["ASK", "NOT_FOUND", "REFUSE"]);
 
-// Which step produced each part, and which provider served each step.
-function stepProviders(parts: Part[]) {
-  const providerOfStep = new Map<number, string>();
-  const stepOfPart: number[] = [];
-  let step = -1;
-  for (const part of parts) {
-    if (part.type === "step-start") step++;
-    if (part.type === "data-provider") providerOfStep.set(part.data.step, part.data.provider);
-    stepOfPart.push(step);
-  }
-  return { providerOfStep, stepOfPart };
-}
-
-function shortArgs(input: unknown): string {
-  if (!input || typeof input !== "object") return "";
-  const entries = Object.entries(input as Record<string, unknown>).filter(([, v]) => v !== undefined);
-  return entries.map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ");
-}
-
-function toolResult(part: ToolPart): { text: string; error: boolean } {
-  if (part.state === "output-error") return { text: part.errorText, error: true };
-  if (part.state !== "output-available") return { text: "running…", error: false };
-  const output = part.output as ToolOutput;
-  if (output?.isError) return { text: output.structuredContent?.error?.code ?? output.content?.[0]?.text ?? "error", error: true };
-  return { text: output?.content?.[0]?.text ?? "ok", error: false };
-}
-
-function TraceLine({ label, detail, provider, error }: { label: string; detail: string; provider?: string | null; error?: boolean }) {
+// Which card a message shows: its preview if it made one, else its last search or menu.
+function cardPart(message: GenieMessage): ToolPart | null {
+  const tools = message.parts.filter((p): p is ToolPart => p.type === "dynamic-tool" && isOkResult(p));
   return (
-    <div className={`rounded border px-2 py-1 font-mono text-xs ${error ? "border-red-300 bg-red-50" : "bg-gray-50"}`}>
-      <span className="font-semibold">{label}</span> {detail}
-      {provider ? <span className="text-gray-500"> · via {provider}</span> : null}
-    </div>
+    tools.findLast((p) => p.toolName === "preview_order") ??
+    tools.findLast((p) => p.toolName === "search_restaurants" || p.toolName === "get_menu") ??
+    null
   );
 }
 
-type Preview = {
-  confirmation_id: string;
-  restaurant: { name: string };
-  items: { dish_id: string; name: string; quantity: number; line_total: number }[];
-  total: number;
-  eta_minutes: number;
-  delivery_address: { label: string };
-  warnings: string[];
-  requires_high_value_ack: boolean;
+export function TypingDots() {
+  return (
+    <span className="inline-flex items-center gap-1 py-1" aria-label="Genie is typing">
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="typing-dot size-1.5 rounded-full bg-ink-muted" style={{ animationDelay: `${i * 0.18}s` }} />
+      ))}
+    </span>
+  );
+}
+
+type Props = {
+  message: GenieMessage;
+  latest: boolean; // the last assistant message
+  streaming: boolean; // Genie is still writing this message
+  turnMs: number | null;
+  placedOrders: Map<string, string>;
+  error?: { text: string; onRetry: () => void } | null;
 };
 
-function PreviewCard({ preview, active, onSend }: { preview: Preview; active: boolean; onSend: (text: string, action?: ConfirmAction) => void }) {
-  const [askHighValue, setAskHighValue] = useState(false);
-  const confirm = () => {
-    // Above ₹2000 a second, explicit confirmation is required (§6.3, §9.2).
-    if (preview.requires_high_value_ack && !askHighValue) return setAskHighValue(true);
-    const action: ConfirmAction = {
-      type: "confirm",
-      confirmation_id: preview.confirmation_id,
-      ...(preview.requires_high_value_ack ? { high_value_ack: true } : {}),
-    };
-    onSend(preview.requires_high_value_ack ? `Yes, place the ₹${preview.total} order` : "Yes, place the order", action);
-  };
-  return (
-    <div className="rounded border-2 border-black p-3 text-sm">
-      <div className="font-semibold">Order preview · {preview.restaurant.name}</div>
-      <ul className="my-2">
-        {preview.items.map((item) => (
-          <li key={item.dish_id}>
-            {item.quantity} × {item.name} — ₹{item.line_total}
-          </li>
-        ))}
-      </ul>
-      <div>
-        Total <b>₹{preview.total}</b> · ETA {preview.eta_minutes} min · to {preview.delivery_address.label}
-      </div>
-      {preview.warnings.length > 0 ? <div className="text-amber-700">Warnings: {preview.warnings.join(", ")}</div> : null}
-      {active ? (
-        <div className="mt-2 flex gap-2">
-          <button onClick={confirm} className="rounded bg-black px-3 py-1 text-white">
-            {askHighValue ? `Yes, place ₹${preview.total} order` : "Confirm"}
-          </button>
-          <button onClick={() => onSend("Cancel, don't place this order.")} className="rounded border px-3 py-1">
-            Cancel
-          </button>
-        </div>
-      ) : null}
-      {askHighValue && active ? <div className="mt-1 text-xs">This order is above ₹2000. Please confirm the amount again.</div> : null}
-    </div>
-  );
-}
-
-export function MessageView({ message, active, onSend }: { message: GenieMessage; active: boolean; onSend: (text: string, action?: ConfirmAction) => void }) {
+export function MessageView({ message, latest, streaming, turnMs, placedOrders, error }: Props) {
+  const { send, busy } = useChatActions();
   if (message.role === "user") {
-    const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
-    return <div className="ml-auto max-w-[80%] rounded bg-black px-3 py-2 text-white">{text}</div>;
+    return (
+      <div className="flex justify-end">
+        <p className="max-w-[80%] whitespace-pre-wrap rounded-[18px] rounded-br-[6px] bg-paprika-dark px-4 py-2.5 text-white">{textOf(message)}</p>
+      </div>
+    );
   }
-  const { providerOfStep, stepOfPart } = stepProviders(message.parts);
+
+  const text = textOf(message).trim();
+  const rows = traceRows(message);
+  const policy = policyOf(message);
+  const shown = cardPart(message);
+  const data = shown ? structuredOf(shown) : null;
+  const options = latest && !busy && policy && OPTION_DECISIONS.has(policy.decision) ? (policy.options ?? []) : [];
+
   return (
-    <div className="flex max-w-[90%] flex-col gap-1">
-      {message.parts.map((part, index) => {
-        if (part.type === "text") return <p key={index} className="whitespace-pre-wrap">{part.text}</p>;
-        if (part.type === "data-policy") {
-          return <TraceLine key={index} label={`policy: ${part.data.decision}`} detail="" provider={part.data.provider} />;
-        }
-        if (part.type === "dynamic-tool") {
-          const result = toolResult(part);
-          const output = part.output as ToolOutput | undefined;
-          const isPreview = part.toolName === "preview_order" && part.state === "output-available" && !output?.isError;
-          return (
-            <div key={index} className="flex flex-col gap-1">
-              <TraceLine
-                label={part.toolName}
-                detail={`(${shortArgs(part.input)}) → ${result.text}`}
-                provider={providerOfStep.get(stepOfPart[index])}
-                error={result.error}
-              />
-              {isPreview ? <PreviewCard preview={output!.structuredContent as Preview} active={active} onSend={onSend} /> : null}
-            </div>
-          );
-        }
-        return null;
-      })}
+    <div className="flex gap-3">
+      <GenieGlyph size="sm" />
+      <div className="min-w-0 flex-1 rounded-[16px] rounded-tl-[6px] border border-line bg-surface px-4 py-3 shadow-soft">
+        {text ? <p className="whitespace-pre-wrap">{text}</p> : streaming ? <TypingDots /> : null}
+        {shown?.toolName === "search_restaurants" ? <SearchResults data={data} /> : null}
+        {shown?.toolName === "get_menu" ? <MenuResults data={data} /> : null}
+        {shown?.toolName === "preview_order" ? (
+          <PreviewCard preview={data as Preview} active={latest && !busy} placedOrderId={placedOrders.get((data as Preview).confirmation_id) ?? null} />
+        ) : null}
+        {options.length > 0 ? (
+          <div className="mt-3 flex flex-wrap gap-2" aria-label="Quick answers">
+            {options.slice(0, 3).map((option) => (
+              <button key={option} type="button" onClick={() => send(option)} className="rounded-full border border-paprika-dark/40 bg-cream px-3 py-1.5 text-sm font-medium text-paprika-dark hover:bg-paprika-dark hover:text-white">
+                {option}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {error ? (
+          <div role="alert" className="mt-3 flex items-center gap-3 rounded-[10px] bg-[#fef3f2] px-3 py-2 text-sm text-nonveg">
+            <span className="flex-1">{error.text}</span>
+            <button type="button" onClick={error.onRetry} className="inline-flex items-center gap-1.5 rounded-[10px] border border-line bg-surface px-3 py-1 text-sm font-medium text-ink hover:bg-cream">
+              <RefreshCw aria-hidden className="size-3.5" /> Retry
+            </button>
+          </div>
+        ) : null}
+        {rows.length > 0 || policy ? (
+          <ToolTrace rows={rows} policy={policy} turnMs={turnMs} providers={providersOf(message)} defaultOpen={latest} />
+        ) : null}
+      </div>
     </div>
   );
 }

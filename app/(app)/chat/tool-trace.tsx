@@ -1,0 +1,119 @@
+"use client";
+// UI_GUIDE.md §4.2: the dev-tool layer under each assistant message. Every tool call, its
+// args, result, time and LLM provider; guardrail refusals are shown as BLOCKED rows.
+import { Check, ChevronDown, ChevronRight, Copy, LoaderCircle, Settings, ShieldX, TriangleExclamationPoint } from "lucide-react";
+import { useState } from "react";
+import type { TraceRow } from "./trace-model";
+import { shortArgs, traceSummary } from "./trace-model";
+
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+function RowIcon({ state }: { state: TraceRow["state"] }) {
+  if (state === "ok") return <Check aria-label="OK" className="size-4 text-veg" />;
+  if (state === "blocked") return <ShieldX aria-label="Blocked" className="size-4 text-nonveg" />;
+  if (state === "error") return <TriangleExclamationPoint aria-label="Error" className="size-4 text-[#8a560a]" />;
+  return <LoaderCircle aria-label="Running" className="size-4 animate-spin text-info" />;
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        await navigator.clipboard.writeText(text);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }}
+      className="inline-flex items-center gap-1 rounded-[8px] border border-line bg-surface px-2 py-1 text-xs text-ink hover:bg-cream"
+    >
+      {copied ? <Check aria-hidden className="size-3" /> : <Copy aria-hidden className="size-3" />} {copied ? "Copied" : "Copy JSON"}
+    </button>
+  );
+}
+
+function Row({ row, showProvider }: { row: TraceRow; showProvider: boolean }) {
+  const [open, setOpen] = useState(false);
+  const blocked = row.state === "blocked";
+  const json = JSON.stringify({ tool: row.toolName, args: row.input ?? {}, result: row.result }, null, 2);
+  return (
+    <li className={`border-t border-line first:border-t-0 ${blocked ? "border-l-4 border-l-nonveg bg-[#fef3f2]" : "border-l-4 border-l-transparent"}`}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="grid w-full grid-cols-[16px_16px_minmax(0,150px)_minmax(0,1fr)_minmax(0,220px)_44px] items-center gap-2 px-3 py-1.5 text-left font-mono text-[12.5px] text-trace-ink hover:bg-black/[0.03]"
+      >
+        {open ? <ChevronDown aria-hidden className="size-3.5 text-ink-muted" /> : <ChevronRight aria-hidden className="size-3.5 text-ink-muted" />}
+        <RowIcon state={row.state} />
+        <span className="truncate font-medium">{row.toolName}</span>
+        <span className="truncate text-ink-muted">{shortArgs(row.input)}</span>
+        <span className={`truncate text-right ${blocked ? "font-medium text-nonveg" : row.state === "error" ? "text-[#8a560a]" : ""}`}>{row.summary}</span>
+        <span className="text-right text-ink-muted">{row.ms !== null ? `${row.ms}ms` : ""}</span>
+      </button>
+      {blocked ? (
+        <p className="flex items-center gap-1.5 px-3 pb-1.5 pl-[3.25rem] text-xs font-semibold text-nonveg">
+          <ShieldX aria-hidden className="size-3.5" /> Blocked by server guardrail
+          {row.provider && showProvider ? <span className="ml-auto font-mono font-normal text-ink-muted">{row.provider}</span> : null}
+        </p>
+      ) : row.provider && showProvider ? (
+        <p className="-mt-1 px-3 pb-1 text-right font-mono text-[11px] text-ink-muted">{row.provider}</p>
+      ) : null}
+      {open ? (
+        <div className="border-t border-line bg-surface/60 px-3 py-2">
+          <div className="mb-1.5 flex justify-end">
+            <CopyButton text={json} />
+          </div>
+          <pre className="max-h-72 overflow-auto rounded-[8px] bg-trace-bg p-2 font-mono text-xs leading-relaxed text-trace-ink">{json}</pre>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+type Props = {
+  rows: TraceRow[];
+  policy: { decision: string; provider: string | null } | null;
+  turnMs: number | null;
+  providers: string[];
+  defaultOpen: boolean;
+};
+
+export function ToolTrace({ rows, policy, turnMs, providers, defaultOpen }: Props) {
+  const [override, setOverride] = useState<boolean | null>(null);
+  const open = override ?? defaultOpen;
+  const summary = traceSummary(rows);
+  const time = turnMs ?? summary.toolMs;
+  return (
+    <section aria-label="Tool trace" className="mt-3 overflow-hidden rounded-[12px] border border-line bg-trace-bg">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOverride(!open)}
+        className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-left font-mono text-xs text-trace-ink hover:bg-black/[0.03]"
+      >
+        <Settings aria-hidden className="size-3.5 text-ink-muted" />
+        <span className="font-medium">
+          {summary.calls} tool call{summary.calls === 1 ? "" : "s"}
+          {time !== null ? ` · ${seconds(time)}` : ""}
+          {providers.length ? ` · ${providers.join(", ")}` : ""}
+        </span>
+        {policy ? <span className="rounded-full bg-surface px-2 py-0.5 text-ink-muted ring-1 ring-line">policy {policy.decision}</span> : null}
+        {summary.ok ? <span className="rounded-full bg-[#ecf7f0] px-2 py-0.5 font-medium text-veg">{summary.ok} OK</span> : null}
+        {summary.blocked ? <span className="rounded-full bg-[#fef3f2] px-2 py-0.5 font-semibold text-nonveg">{summary.blocked} BLOCKED</span> : null}
+        {summary.errors ? <span className="rounded-full bg-[#fdf0dc] px-2 py-0.5 font-medium text-[#7a4a06]">{summary.errors} ERROR</span> : null}
+        {summary.running ? <span className="rounded-full bg-[#eef3fe] px-2 py-0.5 text-info">{summary.running} running</span> : null}
+        <ChevronDown aria-hidden className={`ml-auto size-4 text-ink-muted transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && rows.length > 0 ? (
+        <ul className="border-t border-line">
+          {rows.map((row, index) => (
+            // The provider is named once per step: on the first row it served.
+            <Row key={row.id} row={row} showProvider={index === 0 || rows[index - 1].provider !== row.provider} />
+          ))}
+        </ul>
+      ) : null}
+      {open && rows.length === 0 ? <p className="border-t border-line px-3 py-2 font-mono text-xs text-ink-muted">No tool calls this turn.</p> : null}
+    </section>
+  );
+}

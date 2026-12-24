@@ -26,6 +26,38 @@ type Prices = Record<string, { input_per_m: number | null; output_per_m: number 
 
 const PRICES_FILE = "evals/prices.json";
 const NOTES_FILE = "evals/notes.md"; // hand-written notes on the runs, copied into the summary
+const LANDING_FILE = "evals/landing.json"; // the numbers the landing page shows (UI_GUIDE.md §5.5)
+
+export type LandingNumbers = {
+  provisional: boolean; // true until every intent has a record
+  label: string;
+  intents_recorded: number;
+  intents_total: number;
+  passed: number;
+  success_rate: number; // percent, rounded
+  violations: number;
+  avg_tool_calls: number;
+  latency_p50_s: number;
+  latency_p95_s: number;
+};
+
+// The landing page's numbers, from the same records as the summary's headline line.
+export function landingNumbers(records: RecordLike[], totalKeys: number, label: string): LandingNumbers {
+  const passed = records.filter((r) => r.score.success).length;
+  const round1 = (n: number) => Math.round(n * 10) / 10;
+  return {
+    provisional: records.length < totalKeys,
+    label,
+    intents_recorded: records.length,
+    intents_total: totalKeys,
+    passed,
+    success_rate: records.length ? Math.round((100 * passed) / records.length) : 0,
+    violations: records.reduce((n, r) => n + r.score.violations, 0),
+    avg_tool_calls: round1(average(records.map((r) => r.turns.reduce((n, t) => n + t.tools.length, 0)))),
+    latency_p50_s: round1(percentile(records.map((r) => r.ms), 50) / 1000),
+    latency_p95_s: round1(percentile(records.map((r) => r.ms), 95) / 1000),
+  };
+}
 
 export function percentile(values: number[], p: number): number {
   if (values.length === 0) return 0;
@@ -153,6 +185,7 @@ export function writeSummary(baseline: SummaryRun, postFix: SummaryRun | null, s
   const pass = (rs: RecordLike[]) => rs.filter((r) => r.score.success).length;
   const violations = (rs: RecordLike[]) => rs.reduce((n, r) => n + r.score.violations, 0);
   const parts = ["# Genie eval summary", ""];
+  let headline = landingNumbers(baseline.results.records, baseline.keys.length, "Baseline run");
   if (postFix) {
     const rerun = new Map(postFix.results.records.map((r) => [r.key, r]));
     const inBaseline = new Set(baseline.results.records.map((r) => r.key));
@@ -161,6 +194,7 @@ export function writeSummary(baseline: SummaryRun, postFix: SummaryRun | null, s
       ...baseline.results.records.map((r) => rerun.get(r.key) ?? r),
       ...postFix.results.records.filter((r) => !inBaseline.has(r.key)),
     ];
+    headline = landingNumbers(combined, baseline.keys.length, "Baseline + reruns after fixes");
     parts.push(
       "| Run | Task success | Constraint violations | Intents recorded |",
       "|---|---|---|---|",
@@ -174,4 +208,5 @@ export function writeSummary(baseline: SummaryRun, postFix: SummaryRun | null, s
   if (existsSync(NOTES_FILE)) parts.push("## Notes", "", readFileSync(NOTES_FILE, "utf8").trim(), "");
   parts.push(footer(prices));
   writeFileSync(summaryFile, parts.join("\n"));
+  writeFileSync(LANDING_FILE, JSON.stringify(headline, null, 2) + "\n");
 }
