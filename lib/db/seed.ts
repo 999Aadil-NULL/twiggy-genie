@@ -1,10 +1,17 @@
-// `pnpm db:seed`: loads the dataset into Postgres. Safe to run many times:
+// `pnpm db:seed [--test]`: loads the dataset into Postgres. Safe to run many times:
 // rows are upserted by id, so a re-run updates instead of duplicating.
 import { count, getTableColumns, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { closeDb, getDb } from "./client";
 import { dishes, restaurants } from "./schema";
 import { buildDishRows, buildRestaurantRows } from "./seed-data";
+import { testDatabaseUrl, wantsTestDatabase } from "./target";
+
+// `--test` points this run at the Neon test branch. The pool is created lazily, so
+// setting DATABASE_URL here (before the first query) is enough.
+const useTest = wantsTestDatabase(process.argv);
+if (useTest) process.env.DATABASE_URL = testDatabaseUrl(process.env);
+console.log(`Seeding the ${useTest ? "TEST" : "production"} database...`);
 
 const BATCH_SIZE = 500;
 
