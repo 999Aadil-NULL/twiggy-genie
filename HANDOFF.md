@@ -85,6 +85,8 @@ _Last updated: 24 Dec 2026 (test-branch isolation, search fixes and M4 done and 
 | 24 Dec | Search matches query tokens on dish name + cuisine only; optional `restaurant_name` = case-insensitive exact match in the city, else `RESTAURANT_NOT_FOUND` with ≤3 closest names (shared words, then edit distance), never a substitute | `lib/commerce/search.ts` |
 | 24 Dec | MCP auth via `withMcpAuth(required)`; Origin checked before auth (403 for a foreign Origin) | `app/mcp/route.ts`, `lib/mcp/origin.ts` |
 | 24 Dec | MCP smoke script speaks raw JSON-RPC (no `@modelcontextprotocol/client`, which is not in §2) | `scripts/mcp-smoke.ts` |
+| 24 Dec | **Human:** 401 on /mcp = plain `WWW-Authenticate: Bearer realm="twiggy"` (no `resource_metadata`; no OAuth) | `app/mcp/route.ts` |
+| 24 Dec | **Human:** keep strict zod tool input schemas. The SDK (2.6.0) has no public hook for input-validation errors (`McpServer.createToolError` is private), so input that fails the schema itself (e.g. `dish_id` missing) returns `isError: true` with the SDK's plain-text "Input validation error…", not the §6.6 shape. Service-level checks (QUANTITY_INVALID, CONFIRMATION_INVALID, …) still use §6.6. Revisit if a later SDK adds a hook | `lib/mcp/tools.ts` |
 | 23 Dec | Conflict errors (closed, diet, allergen, mismatch) use HTTP 409 | `lib/commerce/cart.ts` |
 | 23 Dec | `typecheck` = `next typegen && tsc --noEmit` (route types such as `LayoutProps` are generated) | `package.json` |
 | 23 Dec | esbuild allowed to run its install script (`pnpm-workspace.yaml` `allowBuilds`); needed by tsx/drizzle-kit/vitest | `pnpm-workspace.yaml` |
@@ -94,8 +96,6 @@ Human: import the repo in Vercel (env vars incl. `JWT_SECRET`, `APP_URL` = the l
 
 ## Open questions
 - `.env.local` has no `LLM_CHAIN` yet; M5 needs it (free-tier model ids, verified on each console).
-- Input that fails the MCP SDK's own schema check (e.g. `dish_id` missing, `quantity` as a string) comes back as `isError: true` with the SDK's plain-text message, not the §6.6 `{error}` shape. Service-level checks (QUANTITY_INVALID, CONFIRMATION_INVALID for a missing id, …) do use §6.6. OK, or should tool input schemas be loosened so every bad input reaches `parseInput`?
-- The 401 `WWW-Authenticate` header (from `withMcpAuth`) includes `resource_metadata=".../.well-known/oauth-protected-resource"`, which we don't serve (no OAuth; tokens are minted on /profile). Leave it, or serve a minimal metadata document?
 
 ## Eval failure log (for the walkthrough)
 | Date | Intent | Failure | Root cause | Fix | Before → after |
