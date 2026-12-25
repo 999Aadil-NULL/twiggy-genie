@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthCard, authErrorText, inputClass } from "@/components/auth-card";
+import { PasswordInput } from "@/components/password-input";
 import { button } from "@/components/ui";
 
 export default function LoginPage() {
@@ -37,10 +38,7 @@ export default function LoginPage() {
           Email
           <input name="email" type="email" autoComplete="email" required aria-invalid={!!error} className={inputClass} />
         </label>
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
-          Password
-          <input name="password" type="password" autoComplete="current-password" required aria-invalid={!!error} className={inputClass} />
-        </label>
+        <PasswordInput id="login-password" autoComplete="current-password" invalid={!!error} />
         {error ? <p role="alert" className="text-sm text-nonveg">{error}</p> : null}
         <button disabled={pending} className={`${button.primary} mt-1 w-full`}>{pending ? "Logging in…" : "Log in"}</button>
       </form>
