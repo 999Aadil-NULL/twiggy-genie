@@ -1,6 +1,6 @@
 # HANDOFF.md: live project state
 
-_Last updated: 24 Dec 2026 (desktop UI review fixes 1–7 applied; post-fix eval still to finish; human takes the final screenshots on the live site)_
+_Last updated: 25 Dec 2026 (Part A max_total + budget ack and Part C landing restructure committed locally, NOT pushed: the Neon test branch rejects its password, so DB tests and the eval could not run)_
 
 ## Done
 - Research and spec: `RESEARCH.md`, `MASTER_GUIDE.md`, `CLAUDE.md`, `PROMPTS.md`.
@@ -137,6 +137,13 @@ _Last updated: 24 Dec 2026 (desktop UI review fixes 1–7 applied; post-fix eval
   7. `title` tooltips on truncated dish, cart, restaurant, order, trace and token-label text (`90546b6`).
   - Checks: `pnpm typecheck` clean; `pnpm test` 23 files, **323/323, 3 runs in a row**; `pnpm build` passes.
 
+- **25 Dec: Part A (no LLM), committed locally, not pushed:**
+  1. `preview_order({max_total?})`, tighten-only (`cd50511`). Over it: `OVER_STATED_LIMIT` (409) with `details {cart_total, max_total, alternatives}`, at most 3 safe dishes priced ≤ max_total / item count (from `searchRestaurants`, so diet/allergen/open/city apply), the cart's restaurant first. The check runs before a confirmation row exists. REST `POST /api/orders/preview` takes the same optional body (`readOptionalJsonBody`). Genie's own check (`withLimitCheck`, `cheaperOptions`) is replaced by `withStatedLimit`, which passes the extracted max_total and drops any model-invented one. Quantity stays a Genie check. `OVER_STATED_LIMIT` is now a BLOCKED row in the trace. Documented in the tool description and MASTER_GUIDE §6.3/§6.4/§6.6/§10.
+  2. Budget ack (`764d762`). `confirmations.requires_budget_ack` (new column, default false). Preview returns `requires_budget_ack`. `place_order` fails with `BUDGET_ACK_REQUIRED` unless `budget_ack: true`, also when the budget was lowered after the preview; both acks can apply. In Genie, `budgetAckGiven` = an explicit yes to the answered preview (the Confirm button's id, else the latest) that showed the over-budget warning; `withBudgetAck` overrides whatever the model sends. MCP descriptions, MASTER_GUIDE §5 schema, §6.3, §6.4, §6.6, §10 and §12 item 14b updated. `mcp:smoke` has the stated-limit and budget traps. Tests: orders.test (4 budget, 2 max_total, REST), order-checks (3 unit + 1 Genie integration), order-ui fixture sends budget_ack.
+  - Checks: `pnpm typecheck` clean; unit tests with the DB suites skipped: **248 passed, 85 skipped**. **The DB-backed suites have NOT run against this code**: since this morning the test branch (`DATABASE_URL_TEST`) answers `28P01 password authentication failed`. The same credentials still work on the main branch and `.env.local` is unchanged since 24 Dec 15:37, so the branch's role password was changed or reset outside the repo.
+- **25 Dec: Part B (eval): not started.** It runs with `--test` against the test branch, which is unreachable (see above).
+- **25 Dec: Part C (landing restructure, no LLM)** (`470b15c`): hero = the plain sentence, chat mock (trace header without the provider name, blocked label "Blocked: contains peanut"), **Try Genie** + **For developers** → How it works (3 steps) → Why it's safe (4 tiles + muted "How:" line) → Works in any AI assistant → Results (3 numbers + method link to evals/summary.md + quota note) → For developers (three pieces, MCP URL, eval curl, snippets, README/ARCHITECTURE/GitHub links). UI_GUIDE §5 rewritten to match. Layout checked at **1280, 1440, 1920**: no horizontal scroll, nothing past the viewport, no clipped text (headless Chrome, local script; screenshots only in the scratchpad, not docs). `pnpm build` passes.
+
 ## Decisions log
 | Date | Decision | Where |
 |---|---|---|
@@ -192,6 +199,9 @@ _Last updated: 24 Dec 2026 (desktop UI review fixes 1–7 applied; post-fix eval
 | 24 Dec | UI: the top-bar city switch PATCHes the profile city, which moves the address to the city centre (existing server rule); the profile form only sends a new address label when the city is unchanged | `components/top-bar.tsx`, `app/(app)/profile/page.tsx` |
 | 24 Dec | **Human:** Genie's "has orders" check is a DB count by user_id (`countOrders`), not a `track_order` MCP call. `GenieInput.userId` = the token's user (chat route: session user; eval: `resolveToken` on the eval token). Note: the eval's database must be the server's (already true for scoring; `--test` when the server runs on the test branch) | `lib/commerce/orders.ts`, `lib/agent/genie.ts` |
 | 24 Dec | **Human:** "Order again" adds directly via `POST /api/cart` (all cart guardrails run) and shows a system note in chat; no LLM call | `app/(app)/chat/sidebar.tsx` |
+| 25 Dec | **Human:** the stated limit moves to the server: `preview_order` `max_total` (tighten-only) → `OVER_STATED_LIMIT` + ≤ 3 cheaper safe alternatives; Genie passes its extracted max_total. Quantity stays a Genie check. OVER_STATED_LIMIT shows as BLOCKED (it is now a lib/commerce check) | `lib/commerce/orders.ts` |
+| 25 Dec | **Human:** profile budget is no longer soft: `requires_budget_ack` on preview, `BUDGET_ACK_REQUIRED` at place_order unless `budget_ack: true`; Genie sends it only after a yes to a preview that showed the warning. Added: the current budget also counts (lowering it after the preview can't skip the ack) | `lib/commerce/orders.ts`, `lib/agent/order-checks.ts` |
+| 25 Dec | **Human:** landing ordered from simple to technical (UI_GUIDE §5 rewritten) | `app/page.tsx` |
 | 24 Dec | **Human:** Genie enforces the requested quantity (default 1) and holds a preview over the stated max_total with cheaper options. These are Genie-side checks of what the user asked for, not lib/commerce guardrails (the REST cart may add any valid quantity). OVER_LIMIT shows as ERROR, not BLOCKED | `lib/agent/order-checks.ts` |
 | 24 Dec | **Human:** latency excludes eval throttle and quota wait; quota wait reported apart; old records recomputed from LLM call times (lower bound, labelled) | `lib/eval/summary.ts`, `scripts/eval.ts` |
 | 24 Dec | **Human:** connection snippets use the current origin, never localhost on the live site | `lib/ui/snippets.ts` |
@@ -200,13 +210,17 @@ _Last updated: 24 Dec 2026 (desktop UI review fixes 1–7 applied; post-fix eval
 | 23 Dec | esbuild allowed to run its install script (`pnpm-workspace.yaml` `allowBuilds`); needed by tsx/drizzle-kit/vitest | `pnpm-workspace.yaml` |
 
 ## Next exact step
-When free quota is back (Groq daily request windows roll over 24 h; Gemini resets at midnight Pacific ≈ 13:30 IST), finish the post-fix eval on the same dev setup (server on the test branch):
+1. Human: fix the Neon test branch login (reset the `neondb_owner` password on the test branch in the Neon console and paste the new connection string into `DATABASE_URL_TEST` in `.env.local`).
+2. Then: `pnpm db:push --test` (adds `confirmations.requires_budget_ack`), and `pnpm typecheck && pnpm test` 3 runs in a row (the new Part A DB tests must pass 3×).
+3. `pnpm db:push` on the main branch (the same additive column, default false) **before** pushing: the deployed code reads it. Then `git push` (cd50511, 764d762, 470b15c and the HANDOFF commit are local only) and `pnpm mcp:smoke --base-url http://localhost:3000` (dev server on the test branch) for the new traps.
+4. Part B, when free quota is there (Groq daily windows roll over 24 h; Gemini resets at midnight Pacific ≈ 13:30 IST), on the same dev setup (server on the test branch):
 `EVAL_RPM=2 pnpm eval --base-url http://localhost:3000 --n 25 --extra --test --rerun-failed evals/results-baseline.json --resume evals/results-postfix.json --redo S9#1`
-then `pnpm eval:summary evals/results-baseline.json evals/results-postfix.json`, update the "Eval numbers" bullet and the failure log rows marked "pending", and commit both results files. The new run records throttle and quota wait, so its latency is measured (not recomputed). The human takes the final desktop screenshots on the live site. Then M7 part 2 = responsive mobile + PWA (UI_GUIDE.md §9) and the rest of Prompt 8 (Hinglish bonus), only when asked.
+then `pnpm eval:summary evals/results-baseline.json evals/results-postfix.json` (also regenerates evals/landing.json), update the "Eval numbers" bullet and the failure log rows marked "pending", and commit both results files. If quota runs out, stop and record the same command to resume ("resume eval"). The new run records throttle and quota wait, so its latency is measured (not recomputed). The human takes the final desktop screenshots on the live site. Then M7 part 2 = responsive mobile + PWA (UI_GUIDE.md §9) and the rest of Prompt 8 (Hinglish bonus), only when asked.
 
 Note for that run: `--redo S9#1` moves S9's pre-fix FAIL record to `superseded` (listed in the summary, not counted) and reruns S9 on the current code; repeating the same command after a quota stop is safe (a key is superseded once). S30/S37 (copies of S9) were never recorded (outside `--n 25`), so there is nothing to redo. The other 9 intents run on the current code too. All of this is written in `evals/notes.md`, which the summary copies into its Notes section.
 
 ## Open questions
+- README.md and ARCHITECTURE.md (MASTER_GUIDE §3 lists them) don't exist yet; the landing's README/ARCHITECTURE links 404 until they are written.
 - Free tiers allow roughly one full baseline per day (Groq 100 requests/day per model, 8k tokens/min; Gemini 20/day). Groq's per-minute token limit, not the daily one, is what slows runs. Per-turn tool filtering saves ≈ 10% of tool-definition tokens per call; the system prompt, notes and history are the rest of each prompt.
 - Production still needs `LLM_CHAIN` and the public `APP_URL` on Vercel (see the M5 note above).
 - Local only: the router's DNS (192.168.29.1) intermittently fails to resolve `*.neon.tech`; tests/dev were run with a local preload resolving via 8.8.8.8. Not committed; switch DNS or retry if `getaddrinfo ENOTFOUND` appears.
