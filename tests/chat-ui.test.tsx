@@ -10,6 +10,7 @@ import { countdown, friendlyStep, isQuotaMessage, limitsByMessage, placedOrders,
 import { ProfileProvider } from "../components/profile-context";
 import type { GenieMessage } from "../lib/agent/genie";
 import type { ProfileView } from "../lib/commerce/profile";
+import type { PreviewState } from "../lib/chat/history";
 
 const PROFILE: ProfileView = {
   user_id: "u1", email: "a@example.com", name: "Asha Rao", diet: "veg", allergens: ["peanut", "sesame"],
@@ -56,11 +57,11 @@ const ASSISTANT: GenieMessage = {
   ],
 };
 
-function render(message: GenieMessage, options: { latest?: boolean; busy?: boolean; placed?: Map<string, string>; send?: (t: string) => void; limit?: number | null } = {}) {
+function render(message: GenieMessage, options: { latest?: boolean; busy?: boolean; placed?: Map<string, string>; send?: (t: string) => void; limit?: number | null; restored?: Record<string, PreviewState> } = {}) {
   return renderToStaticMarkup(
     <ProfileProvider profile={PROFILE}>
       <ChatActionsContext.Provider value={{ send: options.send ?? (() => {}), busy: options.busy ?? false, refreshCart: () => {}, note: () => {}, openCart: () => {} }}>
-        <MessageView message={message} latest={options.latest ?? true} streaming={false} turnMs={1400} placedOrders={options.placed ?? new Map()} limit={options.limit ?? null} />
+        <MessageView message={message} latest={options.latest ?? true} streaming={false} turnMs={1400} placedOrders={options.placed ?? new Map()} limit={options.limit ?? null} restoredPreviews={options.restored ?? null} />
       </ChatActionsContext.Provider>
     </ProfileProvider>,
   );
@@ -137,7 +138,7 @@ describe("chat message rendering", () => {
     expect(html).toContain("Added to your cart");
     expect(html).not.toContain("search_restaurants");
     expect(html).toContain('role="switch" aria-checked="false"');
-    expect(html).toContain("Developer view");
+    expect(html).toContain(">Developer view</span>");
     expect(html).toContain("Plain Masala Dosa"); // dish card from structured content
     expect(html).toContain("Dosa Point");
   });
@@ -246,5 +247,39 @@ describe("friendly trace elsewhere", () => {
     expect(mock).toContain("Blocked: contains peanut");
     expect(mock).toContain("Added Masala Dosa (₹272)");
     expect(mock).not.toMatch(/search_restaurants|add_to_cart|ALLERGEN_CONFLICT/);
+  });
+});
+
+describe("preview cards restored from a saved chat", () => {
+  const message: GenieMessage = { id: "r1", role: "assistant", parts: [tool("t4", "preview_order", {}, ok(PREVIEW)), { type: "text", text: "Here's your order." }] };
+
+  it("a live latest preview still has Confirm (not restored)", () => {
+    expect(render(message)).toContain("Confirm order");
+  });
+
+  it("still open on the server: no Confirm button, a reply-yes hint", () => {
+    const html = render(message, { restored: { cf_test: { state: "open" } } });
+    expect(html).not.toContain("Confirm order");
+    expect(html).toContain("From your saved chat: not placed yet. Reply yes to place it, or ask Genie for a new preview.");
+  });
+
+  it("expired (or used) on the server: shown as expired even if its clock says otherwise; no Confirm", () => {
+    const html = render(message, { restored: { cf_test: { state: "expired" } } });
+    expect(html).not.toContain("Confirm order");
+    expect(html).toContain("</svg> expired</span>");
+    expect(html).toContain("this preview expired and was not placed");
+  });
+
+  it("placed: the placed card with its order, even if this chat never saw place_order", () => {
+    const html = render(message, { restored: { cf_test: { state: "placed", order_id: "ord_old" } } });
+    expect(html).not.toContain("Confirm order");
+    expect(html).toContain("Order placed");
+    expect(html).toContain('href="/orders/ord_old"');
+  });
+
+  it("a preview the server didn't report counts as expired", () => {
+    const html = render(message, { restored: {} });
+    expect(html).not.toContain("Confirm order");
+    expect(html).toContain("this preview expired and was not placed");
   });
 });

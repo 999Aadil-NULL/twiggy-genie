@@ -154,6 +154,8 @@ erDiagram
   orders ||--o{ order_events : "status history"
   restaurants ||--o{ dishes : serves
   dishes ||--o{ cart_items : "in"
+  users ||--o{ chat_sessions : chats
+  chat_sessions ||--o{ chat_messages : contains
 
   profiles { text diet "veg|eggetarian|jain|nonveg" text[] allergens text city text address_label float lat float lng int default_budget }
   api_tokens { uuid id text token_hash "sha256" text label timestamptz revoked_at }
@@ -161,6 +163,10 @@ erDiagram
   orders { text id "ord_..." jsonb items "snapshot" int total int eta_minutes text status text confirmation_id }
   restaurants { text id "R001" text city bool is_open text open_hours text description "untrusted" bool description_flagged }
   dishes { text id "D0001" text veg_type bool jain_friendly int spice_level text[] allergens int price int prep_minutes }
+  chat_sessions { uuid id uuid user_id timestamptz updated_at }
+  chat_messages { uuid session_id int position uuid user_id text role text text jsonb parts "trace + cards" }
 ```
+
+Chat history: `/api/chat` saves the conversation and Genie's reply to the user's session before the response ends (`lib/chat/`); `/chat` restores the latest session. A restored preview card never offers Confirm: its state (placed / expired / open) comes from the `confirmations` and `orders` tables, not from the saved message.
 
 Dataset ids (R001–R120, D0001–D3000) are kept unchanged; the dataset folder `twiggy_genie_v1/` is read-only and loaded by `pnpm db:seed`. Schema: `lib/db/schema.ts`.

@@ -1,11 +1,11 @@
 "use client";
 // Genie chat (UI_GUIDE.md §4): chat column + live sidebar (cart, active order, your usual).
 // Below 1024 px (§9) the sidebar is a bottom sheet behind a cart summary bar.
-import { Check, Info, ShieldX } from "lucide-react";
+import { Check, Info, SquarePen, ShieldX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { GenieGlyph } from "@/components/ui";
+import { GenieGlyph, Skeleton, button } from "@/components/ui";
 import { DESKTOP_QUERY, useMediaQuery } from "@/components/use-media-query";
 import type { Usual } from "@/lib/commerce/usual";
 import { CartBar, CartSheet } from "./cart-sheet";
@@ -84,7 +84,11 @@ export default function ChatPage() {
     refreshOrders();
   }, [refreshCart, refreshOrders]);
 
-  const { messages, busy, error, turnMs, send, retry } = useGenieChat(onTurnEnd);
+  const { messages, busy, error, turnMs, send, retry, loading, restored, newChat } = useGenieChat(onTurnEnd);
+  const startNewChat = useCallback(async () => {
+    await newChat();
+    setNotes([]);
+  }, [newChat]);
 
   useEffect(() => {
     refreshCart();
@@ -142,7 +146,7 @@ export default function ChatPage() {
         <section aria-label="Chat with Genie" className="flex min-h-0 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto px-6 max-sm:px-3">
             <div aria-live="polite" className="mx-auto flex min-h-full max-w-[760px] flex-col gap-5 py-6 max-sm:gap-4 max-sm:py-4">
-              {messages.length === 0 ? <EmptyChat /> : null}
+              {loading ? <Skeleton className="h-24 w-full" /> : messages.length === 0 ? <EmptyChat /> : null}
               {notesAfter(0)}
               {messages.map((message, index) => [
                 <MessageView
@@ -154,6 +158,7 @@ export default function ChatPage() {
                   placedOrders={placed}
                   limit={limits[index]}
                   error={index === lastAssistant && !lastIsUser && !busy ? failure : null}
+                  restoredPreviews={restored.ids.has(message.id) ? restored.previews : null}
                 />,
                 ...notesAfter(index + 1),
               ])}
@@ -178,7 +183,7 @@ export default function ChatPage() {
           <div className="px-6 pb-5 max-sm:px-3 max-sm:pb-3">
             <div className="mx-auto max-w-[760px]">
               {quota ? <QuotaBanner /> : null}
-              {messages.length === 0 ? (
+              {messages.length === 0 && !loading ? (
                 // Phones: one sideways-scrolling row instead of three wrapped rows of 44 px chips.
                 <div className="no-scrollbar mb-3 flex flex-wrap gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto" aria-label="Example requests">
                   {EXAMPLE_PROMPTS.map((prompt) => (
@@ -186,6 +191,14 @@ export default function ChatPage() {
                       {prompt}
                     </button>
                   ))}
+                </div>
+              ) : null}
+              {messages.length > 0 ? (
+                // Always in reach (not at the top of a long chat): starts a fresh session.
+                <div className="mb-2 flex justify-end">
+                  <button type="button" onClick={startNewChat} disabled={busy} className={`${button.ghost} text-sm`}>
+                    <SquarePen aria-hidden className="size-4" /> New chat
+                  </button>
                 </div>
               ) : null}
               <Composer onSend={send} disabled={busy} />

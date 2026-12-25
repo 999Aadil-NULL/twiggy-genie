@@ -42,14 +42,17 @@ type Props = {
   active: boolean; // the latest preview, and Genie is not busy
   placedOrderId: string | null;
   limit: number | null; // the whole-order max the user stated in this conversation, if any
+  // From a saved chat (never confirmable from here): the server says expired, or still open.
+  restored?: "expired" | "open" | null;
 };
 
-export function PreviewCard({ preview, active, placedOrderId, limit }: Props) {
+export function PreviewCard({ preview, active, placedOrderId, limit, restored = null }: Props) {
   const { send, openCart } = useChatActions();
   const profile = useProfile();
   const now = useNow(1000);
   const [secondStep, setSecondStep] = useState(false);
-  const left = countdown(preview.expires_at, now);
+  // A restored preview the server calls expired (or used) is expired whatever its clock says.
+  const left = restored === "expired" ? null : countdown(preview.expires_at, now);
   const overLimit = limit !== null && preview.total > limit;
 
   function confirm() {
@@ -133,7 +136,11 @@ export function PreviewCard({ preview, active, placedOrderId, limit }: Props) {
           </div>
         ) : null}
         {active && !left ? <p className="mt-3 text-sm text-ink-muted">This preview expired. Ask Genie to preview the order again.</p> : null}
-        {!active && left ? <p className="mt-3 text-xs text-ink-muted">Confirm from the latest preview.</p> : null}
+        {restored && left ? (
+          <p className="mt-3 text-xs text-ink-muted">From your saved chat: not placed yet. Reply yes to place it, or ask Genie for a new preview.</p>
+        ) : null}
+        {restored && !left ? <p className="mt-3 text-xs text-ink-muted">From your saved chat: this preview expired and was not placed.</p> : null}
+        {!restored && !active && left ? <p className="mt-3 text-xs text-ink-muted">Confirm from the latest preview.</p> : null}
       </div>
     </div>
   );
