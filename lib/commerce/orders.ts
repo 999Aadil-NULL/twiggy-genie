@@ -12,7 +12,7 @@ import { etaMinutes } from "./eta";
 import { assertInDeliveryArea } from "./delivery-area";
 import { canTakeOrders } from "./hours";
 import { getCustomer, type Customer } from "./profile";
-import type { Dish, Restaurant } from "./search";
+import { searchRestaurants, type Dish, type Restaurant } from "./search";
 import {
   CANCELLABLE_STATUSES,
   deriveStatus,
@@ -23,6 +23,11 @@ import {
 } from "./simulator";
 
 // ---- Input schemas (shared with the MCP tools in M4) ----
+
+export const previewOrderArgsSchema = z.object({
+  // The user's own limit for this order, in ₹. It can only hold a preview back, never allow more.
+  max_total: z.number().int().positive().optional(),
+});
 
 export const placeOrderArgsSchema = z.object({
   // Optional in the schema so a missing id gets CONFIRMATION_INVALID with a useful hint.
@@ -153,13 +158,51 @@ function withoutPrep(lines: OrderLine[]) {
 
 // ---- preview_order ----
 
-export async function previewOrder(userId: string) {
+export type CheaperAlternative = { dish_id: string; name: string; price: number; restaurant_id: string; restaurant_name: string };
+const MAX_CHEAPER = 3;
+
+// Up to 3 safe dishes that keep the same number of items within the limit (price per item
+// ≤ max_total / items). search_restaurants applies diet, allergens, open and city, so every
+// suggestion can really be ordered. Dishes from the cart's restaurant come first.
+async function cheaperAlternatives(userId: string, cart: CurrentCart, maxTotal: number): Promise<CheaperAlternative[]> {
+  const units = cart.rows.reduce((sum, row) => sum + row.quantity, 0);
+  const maxPrice = Math.floor(maxTotal / units);
+  if (maxPrice < 1) return [];
+  const inCart = new Set(cart.rows.map((row) => row.dish.id));
+  const { results } = await searchRestaurants(userId, { max_price: maxPrice, limit: 10 });
+  return results
+    .flatMap((r) => r.matching_dishes.map((d) => ({ dish_id: d.dish_id, name: d.name, price: d.price, restaurant_id: r.restaurant_id, restaurant_name: r.name })))
+    .filter((d) => !inCart.has(d.dish_id))
+    .sort((a, b) => Number(b.restaurant_id === cart.restaurant?.id) - Number(a.restaurant_id === cart.restaurant?.id))
+    .slice(0, MAX_CHEAPER);
+}
+
+async function assertWithinStatedLimit(userId: string, cart: CurrentCart, total: number, maxTotal: number | undefined) {
+  // Tighten-only: a stated limit can stop a preview, never lift any other check.
+  if (maxTotal === undefined || total <= maxTotal) return;
+  const alternatives = await cheaperAlternatives(userId, cart, maxTotal);
+  const list = alternatives.map((a) => `${a.name} (${a.dish_id}, ₹${a.price}) at ${a.restaurant_name}`).join("; ");
+  throw new AppError(
+    "OVER_STATED_LIMIT",
+    `The cart totals ₹${total}, over the ₹${maxTotal} limit the user gave. No preview was made.`,
+    409,
+    { cart_total: total, max_total: maxTotal, alternatives },
+    list
+      ? `Tell the user and offer a cheaper option: ${list}. Preview again without max_total only if they say going over is fine.`
+      : "Tell the user and offer to change the cart (fewer items or a cheaper dish).",
+  );
+}
+
+export async function previewOrder(userId: string, rawArgs: unknown = {}) {
+  const args = parseInput(previewOrderArgsSchema, rawArgs);
   const customer = await getCustomer(userId);
   const cart = await readCurrentCart(getDb(), userId);
   const restaurant = assertCartOrderable(cart, customer);
 
   const lines = toLines(cart);
   const total = totalOf(lines);
+  // Checked before a confirmation id exists, so an over-limit cart can't be confirmed.
+  await assertWithinStatedLimit(userId, cart, total, args.max_total);
   const eta = etaOf(lines, restaurant, customer);
   // Above ₹2,000 the order needs a second, explicit acknowledgement (§6.3).
   const requiresHighValueAck = total > HIGH_VALUE_THRESHOLD_INR;

@@ -18,7 +18,7 @@ import { AllProvidersExhaustedError, getModel, QUOTA_MESSAGE } from "./model";
 import { trimForModel } from "./trim";
 import { normaliseDiet } from "../commerce/diet";
 import { countOrders } from "../commerce/orders";
-import { orderQuantity, waivesLimit, withLimitCheck, withOrderQuantity } from "./order-checks";
+import { orderQuantity, waivesLimit, withOrderQuantity, withStatedLimit } from "./order-checks";
 import {
   allowedToolNames,
   decide,
@@ -268,19 +268,6 @@ function withStructuredOutput<T extends Record<string, any>>(tools: T): T {
   return wrapped as T;
 }
 
-// Up to 3 safe dishes whose price × quantity fits the user's limit, cheapest first, for the
-// "over your limit" reply. Uses search_restaurants, so diet/allergen/open filters apply.
-const CHEAPER_OPTIONS = 3;
-async function cheaperOptions(mcp: MCPClient, target: string | null, limit: number, quantity: number): Promise<string[]> {
-  const search = await callTool(mcp, "search_restaurants", { ...(target ? { query: target } : {}), max_price: Math.floor(limit / quantity) });
-  if (!search.ok) return [];
-  const dishes = (search.data.results as SearchResult[]).flatMap((r) => r.matching_dishes.map((d) => ({ ...d, restaurant: r.name })));
-  return dishes
-    .sort((a, b) => a.price - b.price)
-    .slice(0, CHEAPER_OPTIONS)
-    .map((d) => `${d.name} (${d.dish_id}) ₹${d.price} at ${d.restaurant}`);
-}
-
 // Times each tool call for the UI trace (no effect on what the tool does).
 function withTimings<T extends Record<string, any>>(tools: T, onTimed: (toolCallId: string, ms: number) => void): T {
   const timed: Record<string, any> = {};
@@ -386,14 +373,7 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         // What the user asked, enforced in code: the quantity on add_to_cart, and no preview over
         // their stated limit unless they waive it this turn.
         const maxTotal = waivesLimit(latestText) ? null : asked.maxTotal;
-        const checked = withLimitCheck(withOrderQuantity(pick(allTools, allowed), orderQuantity(asked.quantity)), {
-          maxTotal,
-          cartTotal: async () => {
-            const now = await callTool(mcp, "view_cart");
-            return now.ok ? now.data.total : null;
-          },
-          cheaper: (limit) => cheaperOptions(mcp, asked.target, limit, orderQuantity(asked.quantity)),
-        });
+        const checked = withStatedLimit(withOrderQuantity(pick(allTools, allowed), orderQuantity(asked.quantity)), maxTotal);
         const tools = withTimings(
           guardHighValueAck(checked, isHighValueAck(latestText, input.action)),
           (toolCallId, ms) => writer.write({ type: "data-tool-ms", data: { toolCallId, ms } }),
