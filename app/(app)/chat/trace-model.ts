@@ -120,6 +120,113 @@ export function traceRows(message: GenieMessage): TraceRow[] {
   return rows;
 }
 
+// ---- Friendly steps: each tool result in plain words (the default view) ----
+
+const RUNNING_TEXT: Record<string, string> = {
+  search_restaurants: "Searching restaurants…",
+  get_menu: "Opening the menu…",
+  add_to_cart: "Adding to your cart…",
+  update_cart_item: "Updating your cart…",
+  remove_from_cart: "Updating your cart…",
+  clear_cart: "Emptying your cart…",
+  view_cart: "Checking your cart…",
+  preview_order: "Preparing your order preview…",
+  place_order: "Placing your order…",
+  track_order: "Checking your order…",
+  cancel_order: "Cancelling your order…",
+};
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+const words = (status: string) => status.toLowerCase().replaceAll("_", " ");
+
+function cartLineOf(data: any, dishId: unknown): { name: string; quantity: number; line_total: number } | null {
+  return (data?.items ?? []).find((item: any) => item.dish_id === dishId) ?? null;
+}
+
+function okStep(row: TraceRow): string {
+  const data = row.result as any;
+  const input = (row.input ?? {}) as Record<string, unknown>;
+  switch (row.toolName) {
+    case "search_restaurants":
+      return data?.results?.length ? `Found ${plural(data.results.length, "restaurant")}` : "Searched: nothing matched";
+    case "get_menu":
+      return data?.restaurant?.name ? `Opened the menu of ${data.restaurant.name}${data.restaurant.is_open ? "" : " (closed)"}` : "Opened a menu";
+    case "add_to_cart": {
+      const line = cartLineOf(data, input.dish_id);
+      if (!line) return "Added to your cart";
+      return line.quantity > 1 ? `Added ${line.quantity} × ${line.name} (${rupees(line.line_total)})` : `Added ${line.name} (${rupees(line.line_total)})`;
+    }
+    case "update_cart_item": {
+      const line = cartLineOf(data, input.dish_id);
+      return line ? `Changed ${line.name} to ${line.quantity}` : "Updated your cart";
+    }
+    case "remove_from_cart":
+      return "Removed an item from your cart";
+    case "clear_cart":
+      return "Emptied your cart";
+    case "view_cart":
+      return data?.items?.length ? `Checked your cart: ${plural(data.items.length, "item")}, ${rupees(data.total)}` : "Checked your cart: empty";
+    case "preview_order":
+      return data?.total !== undefined ? `Prepared your order preview (${rupees(data.total)})` : "Prepared your order preview";
+    case "place_order":
+      return "Order placed";
+    case "track_order":
+      return data?.status ? `Checked your order: ${words(data.status)}` : "Checked your order";
+    case "cancel_order":
+      return "Order cancelled";
+    default:
+      return "Done";
+  }
+}
+
+const DIET_WORD: Record<string, string> = { veg: "vegetarian", jain: "Jain", eggetarian: "eggetarian" };
+
+// Why a guardrail refused, in plain words ("Blocked: contains peanut").
+function blockedStep(code: string | null, details: any): string {
+  switch (code) {
+    case "ALLERGEN_CONFLICT":
+      return `Blocked: contains ${(details?.conflicting_allergens ?? []).map((a: string) => a.replace("_", " ")).join(", ") || "an allergen you avoid"}`;
+    case "DIET_CONFLICT":
+      return DIET_WORD[details?.diet] ? `Blocked: not ${DIET_WORD[details.diet]}` : "Blocked: doesn't fit your diet";
+    case "RESTAURANT_CLOSED":
+      return "Blocked: the restaurant is closed";
+    case "OUT_OF_DELIVERY_AREA":
+      return "Blocked: outside the delivery area";
+    case "CART_RESTAURANT_MISMATCH":
+      return "Blocked: your cart has items from another restaurant";
+    case "CART_EMPTY":
+      return "Blocked: your cart is empty";
+    case "QUANTITY_INVALID":
+      return "Blocked: quantity must be 1 to 20";
+    case "CONFIRMATION_INVALID":
+      return "Blocked: no confirmed preview for this order";
+    case "CONFIRMATION_EXPIRED":
+      return "Blocked: the preview expired";
+    case "CONFIRMATION_USED":
+      return "Blocked: this order was already placed";
+    case "CART_CHANGED":
+      return "Blocked: the cart changed after the preview";
+    case "HIGH_VALUE_ACK_REQUIRED":
+      return "Waiting: orders over ₹2,000 need a second confirmation";
+    case "BUDGET_ACK_REQUIRED":
+      return "Waiting: the total is over your budget, so it needs your OK";
+    case "OVER_STATED_LIMIT":
+      return details?.max_total !== undefined ? `Blocked: over your ${rupees(details.max_total)} limit` : "Blocked: over the limit you set";
+    case "ORDER_NOT_CANCELLABLE":
+      return "Blocked: too late to cancel";
+    default:
+      return "Blocked by a server check";
+  }
+}
+
+export function friendlyStep(row: TraceRow): string {
+  if (row.state === "running") return RUNNING_TEXT[row.toolName] ?? "Working…";
+  if (row.state === "ok") return okStep(row);
+  if (row.state === "blocked") return blockedStep(row.code, (row.result as any)?.error?.details);
+  return "Something went wrong on this step";
+}
+
 export function traceSummary(rows: TraceRow[]) {
   const count = (state: RowState) => rows.filter((r) => r.state === state).length;
   const timed = rows.filter((r) => r.ms !== null);
