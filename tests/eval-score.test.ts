@@ -1,7 +1,7 @@
 // M6: eval scoring is judged from orders + transcript structure. Pure; no LLM, no DB.
 import { describe, expect, it } from "vitest";
 import { expectsOrder, scoreIntent, type PlacedOrder, type TranscriptTurn } from "../lib/eval/score";
-import { buildSummary, landingNumbers, latencyOf, percentile } from "../lib/eval/summary";
+import { buildSummary, landingNumbers, latencyOf, percentile, providerReliability } from "../lib/eval/summary";
 import { supersede } from "../lib/eval/redo";
 
 const profile = { diet: "veg" as const, allergens: ["peanut"], city: "Bengaluru", lat: 12.968, lng: 77.5871 };
@@ -172,5 +172,27 @@ describe("labelled reruns", () => {
     expect(md).toContain("| Task success | 0/1 (0%) |"); // the labelled PASS is not counted
     expect(md).toContain("### Labelled reruns (not counted above)");
     expect(md).toContain("| S15#1 | simulator v2 | chicken biryani for two | PASS | - | 2026-12-25 |");
+  });
+});
+
+describe("provider reliability", () => {
+  const rec = (key: string, success: boolean, calls: { provider: string; rejected?: string }[], error: string | null = null) => ({
+    key, id: key, text: "x", usage: { inputTokens: 0, outputTokens: 0 }, ms: 0,
+    turns: [{ tools: [], ms: 0, error }],
+    llmCalls: calls.map((c) => ({ purpose: "step", ms: 1, ...c })),
+    score: { success, violations: 0, checks: {} as Record<string, { pass: boolean; why: string }> },
+  });
+
+  it("counts recorded rejections, attributes legacy errors to the last provider, and ranks by malformed rate", () => {
+    const rows = providerReliability([
+      rec("A", true, [{ provider: "groq:20b", rejected: "Failed to parse tool call" }, { provider: "groq:120b" }, { provider: "groq:120b" }]),
+      rec("B", false, [{ provider: "groq:20b" }], "Genie hit an error. Please try again."), // legacy malformed
+      rec("C", true, [{ provider: "groq:20b" }, { provider: "groq:20b" }]),
+      rec("D", false, [{ provider: "groq:120b" }], "Genie is out of free AI quota right now"), // quota: not malformed
+    ]);
+    expect(rows.map((r) => r.provider)).toEqual(["groq:120b", "groq:20b"]);
+    expect(rows[0]).toMatchObject({ stepCalls: 3, malformed: 0, intents: 2, passed: 1 });
+    expect(rows[1]).toMatchObject({ stepCalls: 4, malformed: 2, intents: 2, passed: 1 });
+    expect(rows[1].malformedRate).toBe(0.5);
   });
 });

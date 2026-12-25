@@ -5,6 +5,17 @@
 | Baseline | 25/36 | 0 | 36/39 |
 | After fixes (failed + never-run intents rerun: 14/14) | 34/39 | 0 | 39/39 |
 
+## Provider reliability (all runs)
+
+Malformed tool call = the provider rejected or couldn't parse the tool call the model made. Since 25 Dec such a step is retried once on the next provider and recorded; earlier, the turn ended with Genie's generic error, attributed to the provider of the intent's last LLM call (every such error in the 25 Dec eval logs was a malformed tool call). Pass rate counts the intents where that provider served most of the agent steps; the chain order decides which provider gets which intent, so the samples differ in size and difficulty.
+
+| Provider / model | Agent steps | Malformed tool calls | Malformed rate | Intents (mostly served) | Pass rate |
+|---|---|---|---|---|---|
+| google:gemini-3.5-flash | 17 | 0 | 0% | 1 | 1/1 (100%) |
+| groq:openai/gpt-oss-120b | 25 | 0 | 0% | 4 | 4/4 (100%) |
+| groq:qwen/qwen3.8-27b | 56 | 1 | 2% | 16 | 13/16 (81%) |
+| groq:openai/gpt-oss-20b | 97 | 5 | 5% | 31 | 16/31 (52%) |
+
 ## Baseline: evals/results-baseline.json
 
 Target `http://localhost:3000` · chain `groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b,google:gemini-3.5-flash,groq:openai/gpt-oss-120b,openrouter:google/gemma-4-31b-it:free` · ≤ 8 LLM calls/min · k = 1

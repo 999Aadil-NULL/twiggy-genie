@@ -2,12 +2,12 @@
 // intents not run yet (a run can be split across free-tier quota windows).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-type Call = { purpose: string; provider: string; ms: number };
+type Call = { purpose: string; provider: string; ms: number; rejected?: string }; // rejected: malformed tool call, step retried
 type RecordLike = {
   key: string;
   id: string;
   text: string;
-  turns: { tools: unknown[]; ms: number }[];
+  turns: { tools: unknown[]; ms: number; error?: string | null }[];
   llmCalls: Call[];
   usage: { inputTokens: number; outputTokens: number };
   score: { success: boolean; violations: number; checks: Record<string, { pass: boolean; why: string }> };
@@ -237,6 +237,59 @@ function passK(records: RecordLike[], k: number): string {
   return `${complete.filter((runs) => runs.every(Boolean)).length}/${complete.length} intents passed all ${k} runs`;
 }
 
+// ---- Provider reliability (human request, 25 Dec): malformed tool calls and pass rate ----
+
+export type ProviderReliability = {
+  provider: string;
+  stepCalls: number; // agent steps it was asked for (served + rejected)
+  malformed: number; // steps whose tool call was malformed
+  malformedRate: number; // malformed / stepCalls, 0..1
+  intents: number; // intents where it served most of the steps
+  passed: number;
+};
+
+// Malformed tool calls per provider, from every recorded run:
+// - since 25 Dec the eval records them (an llmCall with `rejected`, after which the step was retried);
+// - before that a malformed call ended the turn with Genie's generic error; it is attributed to
+//   the provider of the intent's last LLM call (the stream that failed counted as served). The
+//   eval logs of 25 Dec show every such error was a malformed tool call.
+// Pass rate: intents where the provider served most of the agent steps.
+export function providerReliability(records: RecordLike[]): ProviderReliability[] {
+  const stats = new Map<string, ProviderReliability>();
+  const statFor = (provider: string) => {
+    if (!stats.has(provider)) stats.set(provider, { provider, stepCalls: 0, malformed: 0, malformedRate: 0, intents: 0, passed: 0 });
+    return stats.get(provider)!;
+  };
+  for (const record of records) {
+    const steps = record.llmCalls.filter((c) => c.purpose === "step");
+    for (const call of steps) {
+      statFor(call.provider).stepCalls++;
+      if (call.rejected) statFor(call.provider).malformed++;
+    }
+    const endedInError = record.turns.some((t) => t.error && !t.error.startsWith("Genie is out of free AI quota"));
+    const last = record.llmCalls.at(-1);
+    if (endedInError && last && !last.rejected) statFor(last.provider).malformed++;
+    const served = steps.filter((c) => !c.rejected).map((c) => c.provider);
+    const main = [...new Set(served)].sort((a, b) => served.filter((p) => p === b).length - served.filter((p) => p === a).length)[0];
+    if (main) {
+      statFor(main).intents++;
+      if (record.score.success) statFor(main).passed++;
+    }
+  }
+  return [...stats.values()]
+    .map((s) => ({ ...s, malformedRate: s.stepCalls ? s.malformed / s.stepCalls : 0 }))
+    .sort((a, b) => a.malformedRate - b.malformedRate || b.passed / Math.max(1, b.intents) - a.passed / Math.max(1, a.intents));
+}
+
+export function reliabilityTable(rows: ProviderReliability[]): string[] {
+  const pct = (n: number, d: number) => (d ? `${Math.round((100 * n) / d)}%` : "-");
+  return [
+    "| Provider / model | Agent steps | Malformed tool calls | Malformed rate | Intents (mostly served) | Pass rate |",
+    "|---|---|---|---|---|---|",
+    ...rows.map((r) => `| ${r.provider} | ${r.stepCalls} | ${r.malformed} | ${pct(r.malformed, r.stepCalls)} | ${r.intents} | ${r.passed}/${r.intents} (${pct(r.passed, r.intents)}) |`),
+  ];
+}
+
 export type SummaryRun = { title: string; file: string; results: ResultsLike; keys: string[] };
 
 // With a post-fix run of the failed intents, the "after fixes" line counts baseline passes
@@ -264,6 +317,19 @@ export function writeSummary(baseline: SummaryRun, postFix: SummaryRun | null, s
       "",
     );
   }
+  // Every real run counts here: records, superseded --redo records and labelled reruns. Records
+  // superseded with a reason were invalid runs (e.g. the null-schema bug) and are left out.
+  const realRuns = (results: ResultsLike) => [
+    ...results.records,
+    ...(results.superseded ?? []).filter((r) => !r.reason),
+    ...(results.labelled ?? []),
+  ];
+  const allRecords = [...realRuns(baseline.results), ...(postFix ? realRuns(postFix.results) : [])];
+  parts.push(
+    "## Provider reliability (all runs)", "",
+    "Malformed tool call = the provider rejected or couldn't parse the tool call the model made. Since 25 Dec such a step is retried once on the next provider and recorded; earlier, the turn ended with Genie's generic error, attributed to the provider of the intent's last LLM call (every such error in the 25 Dec eval logs was a malformed tool call). Pass rate counts the intents where that provider served most of the agent steps; the chain order decides which provider gets which intent, so the samples differ in size and difficulty.", "",
+    ...reliabilityTable(providerReliability(allRecords)), "",
+  );
   parts.push(buildSummary(baseline.results, baseline.keys, prices, `${baseline.title}: ${baseline.file}`), "");
   if (postFix) parts.push(buildSummary(postFix.results, postFix.keys, prices, `${postFix.title}: ${postFix.file}`), "");
   if (existsSync(NOTES_FILE)) parts.push("## Notes", "", readFileSync(NOTES_FILE, "utf8").trim(), "");
