@@ -149,6 +149,7 @@ export const confirmations = pgTable("confirmations", {
   itemSnapshot: jsonb("item_snapshot").notNull(),
   etaMinutes: integer("eta_minutes").notNull(),
   requiresHighValueAck: boolean("requires_high_value_ack").notNull(),
+  requiresBudgetAck: boolean("requires_budget_ack").notNull().default(false), // total > profile budget at preview
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   usedAt: timestamp("used_at", { withTimezone: true }), // set once, atomically, by place_order
   createdAt: createdAt(),

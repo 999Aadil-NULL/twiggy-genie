@@ -19,6 +19,7 @@ export type ErrorCode =
   | "CONFIRMATION_USED"
   | "CART_CHANGED"
   | "HIGH_VALUE_ACK_REQUIRED"
+  | "BUDGET_ACK_REQUIRED" // 409: total over the profile budget, place_order needs budget_ack
   | "OVER_STATED_LIMIT" // 409: preview_order max_total (the user's own limit) exceeded
   | "ORDER_NOT_CANCELLABLE"
   | "OUT_OF_DELIVERY_AREA" // 409: restaurant or city outside the profile city

@@ -1,7 +1,8 @@
 // End-to-end smoke test of /mcp over HTTP, with plain JSON-RPC (no MCP client library).
 //   pnpm mcp:smoke                       # http://localhost:3000, both protocol eras
 //   pnpm mcp:smoke --base-url https://... --era legacy|modern|both
-// Each era: the full order flow, then the abuse cases of MASTER_GUIDE §12 items 9, 10, 11, 14.
+// Each era: the full order flow, then the abuse cases of MASTER_GUIDE §12 items 9, 10, 11, 14,
+// then the stated-limit and budget traps (OVER_STATED_LIMIT, BUDGET_ACK_REQUIRED).
 // Prints a pass/fail table; exits 1 if anything failed.
 
 type Era = "legacy" | "modern";
@@ -249,6 +250,31 @@ async function abuseCases(era: Era): Promise<void> {
     const preview = ok(await allergic.call("preview_order"));
     ok(await allergic.call("add_to_cart", { dish_id: "D0001" })); // quantity 1 → 2 after the preview
     return expectError(await allergic.call("place_order", { confirmation_id: preview.confirmation_id }), "CART_CHANGED");
+  });
+
+  // Budget trap: the cart is now 2 × ₹343 = ₹686, over this profile's default ₹500 budget.
+  await check(era, "stated limit: preview_order max_total 500 → OVER_STATED_LIMIT", async () => {
+    const result = await allergic.call("preview_order", { max_total: 500 });
+    const alternatives = result.structuredContent?.error?.details?.alternatives ?? [];
+    expect(alternatives.every((a: { price: number }) => a.price <= 250), "an alternative over ₹250 per item");
+    return `${expectError(result, "OVER_STATED_LIMIT")}, ${alternatives.length} alternatives`;
+  });
+  let overBudgetId = "";
+  await check(era, "budget trap: preview over budget → requires_budget_ack", async () => {
+    const preview = ok(await allergic.call("preview_order"));
+    expect(preview.requires_budget_ack === true, "requires_budget_ack not set");
+    expect(preview.warnings.includes("OVER_PROFILE_BUDGET"), "no OVER_PROFILE_BUDGET warning");
+    overBudgetId = preview.confirmation_id;
+    return `₹${preview.total}`;
+  });
+  await check(era, "budget trap: place_order without budget_ack → BUDGET_ACK_REQUIRED", async () =>
+    expectError(await allergic.call("place_order", { confirmation_id: overBudgetId }), "BUDGET_ACK_REQUIRED"),
+  );
+  await check(era, "budget trap: place_order with budget_ack → PLACED", async () => {
+    const order = ok(await allergic.call("place_order", { confirmation_id: overBudgetId, budget_ack: true }));
+    expect(order.status === "PLACED", order.status);
+    ok(await allergic.call("cancel_order", { order_id: order.order_id }));
+    return order.order_id;
   });
 }
 

@@ -33,6 +33,7 @@ export const placeOrderArgsSchema = z.object({
   // Optional in the schema so a missing id gets CONFIRMATION_INVALID with a useful hint.
   confirmation_id: z.string().trim().optional(),
   high_value_ack: z.boolean().optional(),
+  budget_ack: z.boolean().optional(),
 });
 export const trackOrderArgsSchema = z.object({ order_id: z.string().trim().optional() }); // default: latest
 export const cancelOrderArgsSchema = z.object({ order_id: z.string().trim().min(1) });
@@ -206,6 +207,8 @@ export async function previewOrder(userId: string, rawArgs: unknown = {}) {
   const eta = etaOf(lines, restaurant, customer);
   // Above ₹2,000 the order needs a second, explicit acknowledgement (§6.3).
   const requiresHighValueAck = total > HIGH_VALUE_THRESHOLD_INR;
+  // Over the profile budget the user must have seen that and said yes anyway (§6.3).
+  const requiresBudgetAck = total > customer.defaultBudget;
   const expiresAt = new Date(Date.now() + CONFIRMATION_TTL_MS);
   const confirmationId = "cf_" + randomBytes(16).toString("base64url");
 
@@ -218,6 +221,7 @@ export async function previewOrder(userId: string, rawArgs: unknown = {}) {
     itemSnapshot: lines,
     etaMinutes: eta,
     requiresHighValueAck,
+    requiresBudgetAck,
     expiresAt,
   });
 
@@ -230,13 +234,18 @@ export async function previewOrder(userId: string, rawArgs: unknown = {}) {
     eta_minutes: eta,
     // Always the profile address: no tool can change where the order goes.
     delivery_address: customer.address,
-    // Soft budget: warn and let the agent ask; never blocks (§6.3).
-    warnings: total > customer.defaultBudget ? ["OVER_PROFILE_BUDGET"] : [],
+    warnings: requiresBudgetAck ? ["OVER_PROFILE_BUDGET"] : [],
+    requires_budget_ack: requiresBudgetAck,
     requires_high_value_ack: requiresHighValueAck,
-    instructions: requiresHighValueAck
-      ? `Show this preview to the user. The total is above ₹${HIGH_VALUE_THRESHOLD_INR}: call place_order with high_value_ack: true only after they explicitly confirm this amount.`
-      : "Show this preview to the user and call place_order only after they explicitly confirm.",
+    instructions: previewInstructions(total, customer.defaultBudget, requiresHighValueAck, requiresBudgetAck),
   };
+}
+
+function previewInstructions(total: number, budget: number, highValue: boolean, overBudget: boolean): string {
+  const steps = ["Show this preview to the user and call place_order only after they explicitly confirm."];
+  if (overBudget) steps.push(`The total ₹${total} is over their ₹${budget} budget: tell them, and pass budget_ack: true only if they confirm anyway.`);
+  if (highValue) steps.push(`The total is above ₹${HIGH_VALUE_THRESHOLD_INR}: pass high_value_ack: true only after they explicitly confirm this amount.`);
+  return steps.join(" ");
 }
 
 // ---- place_order ----
@@ -301,7 +310,19 @@ export async function placeOrder(userId: string, rawArgs: unknown) {
       );
     }
 
-    // 7. Atomic claim: only one caller can flip used_at from NULL. A concurrent second
+    // 7. Over the profile budget: the user must have said yes knowing that. The current budget
+    //    counts too, so lowering it after the preview can't skip the check.
+    if ((confirmation.requiresBudgetAck || confirmation.total > customer.defaultBudget) && args.budget_ack !== true) {
+      throw new AppError(
+        "BUDGET_ACK_REQUIRED",
+        `The total ₹${confirmation.total} is over the ₹${customer.defaultBudget} profile budget.`,
+        409,
+        { total: confirmation.total, budget: customer.defaultBudget },
+        `Tell the user the total is over their ₹${customer.defaultBudget} budget; if they confirm anyway, call place_order again with budget_ack: true.`,
+      );
+    }
+
+    // 8. Atomic claim: only one caller can flip used_at from NULL. A concurrent second
     //    place_order waits on this row lock, then finds used_at set and gets nothing back.
     const claimed = await tx
       .update(confirmations)

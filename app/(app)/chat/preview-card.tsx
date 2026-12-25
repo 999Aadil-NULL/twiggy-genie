@@ -21,6 +21,7 @@ export type Preview = {
   delivery_address: { label: string };
   warnings: string[];
   requires_high_value_ack: boolean;
+  requires_budget_ack?: boolean; // over the profile budget: Genie sends budget_ack with the yes
 };
 
 function useNow(intervalMs: number) {

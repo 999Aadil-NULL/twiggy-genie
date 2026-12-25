@@ -94,7 +94,8 @@ describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", as
       total: 343,
       eta_minutes: 43,
       delivery_address: { label: "Bengaluru city centre", lat: 12.968, lng: 77.5871 },
-      warnings: ["OVER_PROFILE_BUDGET"], // 343 > budget 300: warn, don't block
+      warnings: ["OVER_PROFILE_BUDGET"], // 343 > budget 300
+      requires_budget_ack: true, // so place_order will need budget_ack
       requires_high_value_ack: false,
     });
     const minutesLeft = (new Date(preview.expires_at).getTime() - Date.now()) / 60_000;
@@ -268,8 +269,43 @@ describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", as
     const placed = await ordersService.placeOrder(userId, {
       confirmation_id: preview.confirmation_id,
       high_value_ack: true,
+      budget_ack: true, // 2058 is also over the default ₹500 budget
     });
     expect(placed.total).toBe(2058);
+  });
+
+  // ---- place_order: over the profile budget needs budget_ack ----
+
+  it("over the profile budget: BUDGET_ACK_REQUIRED without budget_ack (no order, id kept), placed with it", async () => {
+    const { userId, preview } = await previewedUser(1, { budget: 300 }); // 343 > 300
+    const refused = await caught(() => ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id }));
+    expect(refused).toMatchObject({ code: "BUDGET_ACK_REQUIRED", status: 409, details: { total: 343, budget: 300 } });
+    expect(await orderCount(userId)).toBe(0);
+    const placed = await ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id, budget_ack: true });
+    expect(placed.status).toBe("PLACED");
+  });
+
+  it("within the budget no budget_ack is needed", async () => {
+    const { userId, preview } = await previewedUser(1, { budget: 500 }); // 343 ≤ 500
+    expect(preview.requires_budget_ack).toBe(false);
+    expect(preview.warnings).toEqual([]);
+    expect((await ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id })).status).toBe("PLACED");
+  });
+
+  it("both acks can apply: each one alone is refused, both together place the order", async () => {
+    const { userId, preview } = await previewedUser(6, { budget: 1000 }); // 2058: over ₹2,000 and over ₹1,000
+    expect(preview).toMatchObject({ requires_budget_ack: true, requires_high_value_ack: true });
+    const id = preview.confirmation_id;
+    expect((await caught(() => ordersService.placeOrder(userId, { confirmation_id: id, budget_ack: true }))).code).toBe("HIGH_VALUE_ACK_REQUIRED");
+    expect((await caught(() => ordersService.placeOrder(userId, { confirmation_id: id, high_value_ack: true }))).code).toBe("BUDGET_ACK_REQUIRED");
+    expect(await orderCount(userId)).toBe(0);
+    expect((await ordersService.placeOrder(userId, { confirmation_id: id, high_value_ack: true, budget_ack: true })).total).toBe(2058);
+  });
+
+  it("lowering the budget after the preview still needs budget_ack", async () => {
+    const { userId, preview } = await previewedUser(1, { budget: 500 }); // within budget at preview time
+    await updateProfile(userId, { default_budget: 300 });
+    expect((await caught(() => ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id }))).code).toBe("BUDGET_ACK_REQUIRED");
   });
 
   it("two simultaneous place_order calls with one id → exactly one order", async () => {
