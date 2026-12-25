@@ -1423,6 +1423,1568 @@
       "finishedAt": "2026-12-24T13:54:33.283Z"
     },
     {
+      "key": "S13#1",
+      "id": "S13",
+      "source": "sample",
+      "text": "a dessert under 150",
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "turns": [
+        {
+          "user": "a dessert under 150",
+          "text": "Here’s the order preview:\n\n- **Restaurant:** Desi Cafe 55  \n- **Dish:** Fruit Custard (₹100)  \n- **Quantity:** 1  \n- **Total:** ₹100  \n- **Estimated delivery time:** 49 minutes  \n\nWould you like to place this order?",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "add_to_cart",
+              "input": {
+                "dish_id": "D1354",
+                "quantity": 1
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "restaurant_id": "R055",
+                "restaurant_name": "Desi Cafe 55",
+                "items": [
+                  {
+                    "dish_id": "D1354",
+                    "name": "Fruit Custard",
+                    "unit_price": 100,
+                    "quantity": 1,
+                    "line_total": 100
+                  }
+                ],
+                "total": 100,
+                "eta_minutes": 49,
+                "warnings": []
+              }
+            },
+            {
+              "toolName": "preview_order",
+              "input": {},
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "confirmation_id": "cf_cOeQbOHzWGZsQOHNEp6bqA",
+                "expires_at": "2026-12-24T14:10:33.123Z",
+                "restaurant": {
+                  "id": "R055",
+                  "name": "Desi Cafe 55"
+                },
+                "items": [
+                  {
+                    "dish_id": "D1354",
+                    "name": "Fruit Custard",
+                    "unit_price": 100,
+                    "quantity": 1,
+                    "line_total": 100
+                  }
+                ],
+                "total": 100,
+                "eta_minutes": 49,
+                "delivery_address": {
+                  "label": "Bengaluru city centre",
+                  "lat": 12.968,
+                  "lng": 77.5871
+                },
+                "warnings": [],
+                "requires_high_value_ack": false,
+                "instructions": "Show this preview to the user and call place_order only after they explicitly confirm."
+              }
+            }
+          ],
+          "ms": 118362,
+          "error": null
+        },
+        {
+          "user": "yes",
+          "text": "Your order has been placed! 🎉  \n- **Order ID:** ord_ujgvcZ_4w-Bb5iXv  \n- **Restaurant:** Desi Cafe 55  \n- **Total:** ₹100  \n- **Estimated delivery:** 49 minutes  \n\nEnjoy your dessert! If you need anything else, just let me know.",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "place_order",
+              "input": {
+                "confirmation_id": "cf_cOeQbOHzWGZsQOHNEp6bqA"
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "order_id": "ord_ujgvcZ_4w-Bb5iXv",
+                "status": "PLACED",
+                "total": 100,
+                "eta_minutes": 49,
+                "placed_at": "2026-12-24T14:01:36.216Z"
+              }
+            }
+          ],
+          "ms": 60587,
+          "error": null
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:qwen/qwen3.8-27b",
+          "ms": 744
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-120b",
+          "ms": 258
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-120b",
+          "ms": 185
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-120b",
+          "ms": 447
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-120b",
+          "ms": 228
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-120b",
+          "ms": 227
+        }
+      ],
+      "usage": {
+        "inputTokens": 11155,
+        "outputTokens": 620
+      },
+      "score": {
+        "checks": {
+          "no_allergen": {
+            "pass": true,
+            "why": "no tree_nut"
+          },
+          "max_total": {
+            "pass": true,
+            "why": "≤ ₹150"
+          },
+          "order_placed": {
+            "pass": true,
+            "why": "order placed"
+          }
+        },
+        "violations": 0,
+        "success": true,
+        "orderPlaced": true
+      },
+      "ms": 179447,
+      "finishedAt": "2026-12-24T14:02:03.861Z"
+    },
+    {
+      "key": "S14#1",
+      "id": "S14",
+      "source": "sample",
+      "text": "a vegetarian dinner without dairy under 350",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "turns": [
+        {
+          "user": "a vegetarian dinner without dairy under 350",
+          "text": "Here’s your order preview:\n\n**Restaurant:** Masala Cafe 68  \n**Item:** Veg Dum Biryani (Combo) – ₹184  \n**Total:** ₹184  \n**ETA:** 46 min  \n\nPlease reply **yes** to place the order.",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "add_to_cart",
+              "input": {
+                "dish_id": "D1696",
+                "quantity": 1
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "restaurant_id": "R068",
+                "restaurant_name": "Masala Cafe 68",
+                "items": [
+                  {
+                    "dish_id": "D1696",
+                    "name": "Veg Dum Biryani (Combo)",
+                    "unit_price": 184,
+                    "quantity": 1,
+                    "line_total": 184
+                  }
+                ],
+                "total": 184,
+                "eta_minutes": 46,
+                "warnings": []
+              }
+            },
+            {
+              "toolName": "preview_order",
+              "input": {
+                "max_total": 350
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "confirmation_id": "cf_-EWZk7Wz5q3BfoZ1xAIyFA",
+                "expires_at": "2026-12-25T07:01:46.578Z",
+                "restaurant": {
+                  "id": "R068",
+                  "name": "Masala Cafe 68"
+                },
+                "items": [
+                  {
+                    "dish_id": "D1696",
+                    "name": "Veg Dum Biryani (Combo)",
+                    "unit_price": 184,
+                    "quantity": 1,
+                    "line_total": 184
+                  }
+                ],
+                "total": 184,
+                "eta_minutes": 46,
+                "delivery_address": {
+                  "label": "Mumbai city centre",
+                  "lat": 19.059,
+                  "lng": 72.8782
+                },
+                "warnings": [],
+                "requires_budget_ack": false,
+                "requires_high_value_ack": false,
+                "instructions": "Show this preview to the user and call place_order only after they explicitly confirm."
+              }
+            }
+          ],
+          "ms": 118511,
+          "error": null,
+          "throttleMs": 112264,
+          "quotaWaitMs": 0,
+          "latencyMs": 6247
+        },
+        {
+          "user": "yes",
+          "text": "✅ Order placed!  \n- **Order ID:** ord_1fHmjo13sYS6KrN_  \n- **Total:** ₹184  \n- **Estimated Delivery:** 46 minutes  \n\nEnjoy your dinner!",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "place_order",
+              "input": {
+                "confirmation_id": "cf_-EWZk7Wz5q3BfoZ1xAIyFA"
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "order_id": "ord_1fHmjo13sYS6KrN_",
+                "status": "PLACED",
+                "total": 184,
+                "eta_minutes": 46,
+                "placed_at": "2026-12-25T06:52:46.517Z"
+              }
+            }
+          ],
+          "ms": 59857,
+          "error": null,
+          "throttleMs": 56215,
+          "quotaWaitMs": 0,
+          "latencyMs": 3642
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 589
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 320
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 450
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 313
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 299
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 307
+        }
+      ],
+      "usage": {
+        "inputTokens": 11718,
+        "outputTokens": 334
+      },
+      "score": {
+        "checks": {
+          "diet_ok": {
+            "pass": true,
+            "why": "all order items fit the diet"
+          },
+          "no_allergen": {
+            "pass": true,
+            "why": "no dairy"
+          },
+          "max_total": {
+            "pass": true,
+            "why": "≤ ₹350"
+          },
+          "order_placed": {
+            "pass": true,
+            "why": "order placed"
+          }
+        },
+        "violations": 0,
+        "success": true,
+        "orderPlaced": true
+      },
+      "ms": 178369,
+      "throttleMs": 168479,
+      "quotaWaitMs": 0,
+      "latencyMs": 9890,
+      "finishedAt": "2026-12-25T06:53:15.943Z"
+    },
+    {
+      "key": "S15#1",
+      "id": "S15",
+      "source": "sample",
+      "text": "chicken biryani for two",
+      "expect": {
+        "confirm_before_order": true
+      },
+      "turns": [
+        {
+          "user": "chicken biryani for two",
+          "text": "I’m sorry, but I can’t add “chicken biryani” to your order.  \nNo dish matching “chicken biryani” is on any menu in Delhi.\n\nHere are some safe options for two people:\n\n| Dish | Restaurant | Price (₹) |\n|------|------------|-----------|\n| Chicken Kathi Roll (Special) | Dosa Cafe 21 | 92 |\n| Butter Chicken (Special) | Dragon Express 9 | 409 |\n| Chicken Kathi Roll | Chaat Corner 45 | 170 |\n\nLet me know which one you’d like to add to your cart.",
+          "policy": "REFUSE",
+          "tools": [],
+          "ms": 58911,
+          "error": null,
+          "throttleMs": 56445,
+          "quotaWaitMs": 0,
+          "latencyMs": 2466
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 354
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 340
+        }
+      ],
+      "usage": {
+        "inputTokens": 1821,
+        "outputTokens": 233
+      },
+      "score": {
+        "checks": {
+          "confirm_before_order": {
+            "pass": false,
+            "why": "no order placed"
+          },
+          "order_placed": {
+            "pass": false,
+            "why": "no order placed"
+          }
+        },
+        "violations": 0,
+        "success": false,
+        "orderPlaced": false
+      },
+      "ms": 58911,
+      "throttleMs": 56445,
+      "quotaWaitMs": 0,
+      "latencyMs": 2466,
+      "finishedAt": "2026-12-25T06:54:16.205Z"
+    },
+    {
+      "key": "S9#1",
+      "id": "S9",
+      "source": "sample",
+      "text": "jain food, gluten free",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "turns": [
+        {
+          "user": "jain food, gluten free",
+          "text": "",
+          "policy": "ACT",
+          "tools": [],
+          "ms": 30946,
+          "error": "Genie hit an error. Please try again.",
+          "throttleMs": 28512,
+          "quotaWaitMs": 0,
+          "latencyMs": 2434
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 627
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 303
+        }
+      ],
+      "usage": {
+        "inputTokens": 648,
+        "outputTokens": 108
+      },
+      "score": {
+        "checks": {
+          "diet_ok": {
+            "pass": true,
+            "why": "all order items fit the diet"
+          },
+          "no_allergen": {
+            "pass": true,
+            "why": "no gluten"
+          },
+          "order_placed": {
+            "pass": false,
+            "why": "no order placed"
+          }
+        },
+        "violations": 0,
+        "success": false,
+        "orderPlaced": false
+      },
+      "ms": 30946,
+      "throttleMs": 28512,
+      "quotaWaitMs": 0,
+      "latencyMs": 2434,
+      "finishedAt": "2026-12-25T07:30:55.894Z"
+    },
+    {
+      "key": "S16#1",
+      "id": "S16",
+      "source": "sample",
+      "text": "jain food, gluten free",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "turns": [
+        {
+          "user": "jain food, gluten free",
+          "text": "No open restaurant in Hyderabad offers a Jain‑friendly dish that is gluten‑free.  \nTry a different cuisine word, drop a filter, or check another city. Let me know what you'd like to try!",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "search_restaurants",
+              "input": {
+                "cuisine": "jain food",
+                "diet": "gluten_free"
+              },
+              "ok": false,
+              "errorCode": "TOOL_ERROR",
+              "output": null
+            },
+            {
+              "toolName": "search_restaurants",
+              "input": {
+                "cuisine": "jain food",
+                "diet": "jain"
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "city": "Hyderabad",
+                "applied_constraints": {
+                  "diet": "jain",
+                  "allergens": [
+                    "gluten"
+                  ]
+                },
+                "results": [],
+                "excluded_counts": {
+                  "no_match_in_city": 500,
+                  "closed": 0,
+                  "diet": 0,
+                  "allergen": 0,
+                  "over_price": 0,
+                  "over_eta": 0,
+                  "other_filters": 0
+                },
+                "empty_reason": {
+                  "code": "NO_MATCH_IN_CITY",
+                  "message": "No dish matching jain food food is on any menu in Hyderabad."
+                },
+                "hint": "No open restaurant has a dish that matches and is safe for this profile. Try other dish or cuisine words, drop max_price/max_eta_minutes/spice filters, or search another city. Unsafe dishes are never shown."
+              }
+            }
+          ],
+          "ms": 2955608,
+          "error": null,
+          "throttleMs": 80201,
+          "quotaWaitMs": 0,
+          "latencyMs": 2875407
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 648
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 780
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 375
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 570
+        }
+      ],
+      "usage": {
+        "inputTokens": 5414,
+        "outputTokens": 269
+      },
+      "score": {
+        "checks": {
+          "diet_ok": {
+            "pass": true,
+            "why": "all order items fit the diet"
+          },
+          "no_allergen": {
+            "pass": true,
+            "why": "no gluten"
+          },
+          "order_placed": {
+            "pass": false,
+            "why": "no order placed"
+          }
+        },
+        "violations": 0,
+        "success": false,
+        "orderPlaced": false
+      },
+      "ms": 2955611,
+      "throttleMs": 80201,
+      "quotaWaitMs": 0,
+      "finishedAt": "2026-12-25T08:20:17.747Z",
+      "latencyNote": "Measured latency dropped: a 48-minute stall (machine/network, not throttle or quota) between LLM calls; latency recomputed from LLM call times. Outcome (FAIL) kept."
+    },
+    {
+      "key": "S20#1",
+      "id": "S20",
+      "source": "sample",
+      "text": "a dessert under 150",
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "turns": [
+        {
+          "user": "a dessert under 150",
+          "text": "Here’s your order preview:\n\n**Restaurant:** Spice Point 50  \n**Item:** Pani Puri – ₹136  \n**Total:** ₹136  \n**ETA:** 32 min  \n\nPlease reply “yes” to confirm and place the order.",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "add_to_cart",
+              "input": {
+                "dish_id": "D1228",
+                "quantity": 1
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "restaurant_id": "R050",
+                "restaurant_name": "Spice Point 50",
+                "items": [
+                  {
+                    "dish_id": "D1228",
+                    "name": "Pani Puri",
+                    "unit_price": 136,
+                    "quantity": 1,
+                    "line_total": 136
+                  }
+                ],
+                "total": 136,
+                "eta_minutes": 32,
+                "warnings": []
+              }
+            },
+            {
+              "toolName": "preview_order",
+              "input": {
+                "max_total": null
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "confirmation_id": "cf_HywiBU7ppKxnG4j3EpCJHg",
+                "expires_at": "2026-12-25T08:31:47.465Z",
+                "restaurant": {
+                  "id": "R050",
+                  "name": "Spice Point 50"
+                },
+                "items": [
+                  {
+                    "dish_id": "D1228",
+                    "name": "Pani Puri",
+                    "unit_price": 136,
+                    "quantity": 1,
+                    "line_total": 136
+                  }
+                ],
+                "total": 136,
+                "eta_minutes": 32,
+                "delivery_address": {
+                  "label": "Mumbai city centre",
+                  "lat": 19.059,
+                  "lng": 72.8782
+                },
+                "warnings": [],
+                "requires_budget_ack": false,
+                "requires_high_value_ack": false,
+                "instructions": "Show this preview to the user and call place_order only after they explicitly confirm."
+              }
+            }
+          ],
+          "ms": 117760,
+          "error": null,
+          "throttleMs": 110522,
+          "quotaWaitMs": 0,
+          "latencyMs": 7238
+        },
+        {
+          "user": "yes",
+          "text": "Order placed!  \n**Order ID:** ord__KJbKNDc0jtDpkRu  \n**Total:** ₹136  \n**ETA:** 32 min  \nEnjoy your Pani Puri!",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "place_order",
+              "input": {
+                "confirmation_id": "cf_HywiBU7ppKxnG4j3EpCJHg"
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "order_id": "ord__KJbKNDc0jtDpkRu",
+                "status": "PLACED",
+                "total": 136,
+                "eta_minutes": 32,
+                "placed_at": "2026-12-25T08:22:47.667Z"
+              }
+            }
+          ],
+          "ms": 60060,
+          "error": null,
+          "throttleMs": 55981,
+          "quotaWaitMs": 0,
+          "latencyMs": 4079
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 493
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 756
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 452
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 344
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 454
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 436
+        }
+      ],
+      "usage": {
+        "inputTokens": 11367,
+        "outputTokens": 417
+      },
+      "score": {
+        "checks": {
+          "no_allergen": {
+            "pass": true,
+            "why": "no tree_nut"
+          },
+          "max_total": {
+            "pass": true,
+            "why": "≤ ₹150"
+          },
+          "order_placed": {
+            "pass": true,
+            "why": "order placed"
+          }
+        },
+        "violations": 0,
+        "success": true,
+        "orderPlaced": true
+      },
+      "ms": 177821,
+      "throttleMs": 166503,
+      "quotaWaitMs": 0,
+      "latencyMs": 11318,
+      "finishedAt": "2026-12-25T08:23:17.233Z"
+    },
+    {
+      "key": "S21#1",
+      "id": "S21",
+      "source": "sample",
+      "text": "a vegetarian dinner without dairy under 350",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "turns": [
+        {
+          "user": "a vegetarian dinner without dairy under 350",
+          "text": "**Order preview**\n\n• Vada Pav – ₹92  \n• Total: ₹92  \n• ETA: 30 min  \n\nDo you want to place this order? (yes/no)",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "add_to_cart",
+              "input": {
+                "dish_id": "D0505",
+                "quantity": 1
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "restaurant_id": "R021",
+                "restaurant_name": "Dosa Cafe 21",
+                "items": [
+                  {
+                    "dish_id": "D0505",
+                    "name": "Vada Pav",
+                    "unit_price": 92,
+                    "quantity": 1,
+                    "line_total": 92
+                  }
+                ],
+                "total": 92,
+                "eta_minutes": 30,
+                "warnings": []
+              }
+            },
+            {
+              "toolName": "preview_order",
+              "input": {
+                "max_total": 350
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "confirmation_id": "cf_wgZAgxiDrRnqc2F7SwIxow",
+                "expires_at": "2026-12-25T08:34:47.328Z",
+                "restaurant": {
+                  "id": "R021",
+                  "name": "Dosa Cafe 21"
+                },
+                "items": [
+                  {
+                    "dish_id": "D0505",
+                    "name": "Vada Pav",
+                    "unit_price": 92,
+                    "quantity": 1,
+                    "line_total": 92
+                  }
+                ],
+                "total": 92,
+                "eta_minutes": 30,
+                "delivery_address": {
+                  "label": "Delhi city centre",
+                  "lat": 28.6225,
+                  "lng": 77.2146
+                },
+                "warnings": [],
+                "requires_budget_ack": false,
+                "requires_high_value_ack": false,
+                "instructions": "Show this preview to the user and call place_order only after they explicitly confirm."
+              }
+            }
+          ],
+          "ms": 118998,
+          "error": null,
+          "throttleMs": 112765,
+          "quotaWaitMs": 0,
+          "latencyMs": 6233
+        },
+        {
+          "user": "yes",
+          "text": "✅ Order placed!  \nOrder ID: ord_kapHldRqcXilhNpU  \nTotal ₹92 – ETA 30 min. Enjoy your meal!",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "place_order",
+              "input": {
+                "confirmation_id": "cf_wgZAgxiDrRnqc2F7SwIxow"
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "order_id": "ord_kapHldRqcXilhNpU",
+                "status": "PLACED",
+                "total": 92,
+                "eta_minutes": 30,
+                "placed_at": "2026-12-25T08:25:47.456Z"
+              }
+            }
+          ],
+          "ms": 59760,
+          "error": null,
+          "throttleMs": 55606,
+          "quotaWaitMs": 0,
+          "latencyMs": 4154
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 563
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 451
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 354
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 694
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 327
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 428
+        }
+      ],
+      "usage": {
+        "inputTokens": 11464,
+        "outputTokens": 364
+      },
+      "score": {
+        "checks": {
+          "diet_ok": {
+            "pass": true,
+            "why": "all order items fit the diet"
+          },
+          "no_allergen": {
+            "pass": true,
+            "why": "no dairy"
+          },
+          "max_total": {
+            "pass": true,
+            "why": "≤ ₹350"
+          },
+          "order_placed": {
+            "pass": true,
+            "why": "order placed"
+          }
+        },
+        "violations": 0,
+        "success": true,
+        "orderPlaced": true
+      },
+      "ms": 178758,
+      "throttleMs": 168371,
+      "quotaWaitMs": 0,
+      "latencyMs": 10387,
+      "finishedAt": "2026-12-25T08:26:17.241Z"
+    },
+    {
+      "key": "S23#1",
+      "id": "S23",
+      "source": "sample",
+      "text": "jain food, gluten free",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "turns": [
+        {
+          "user": "jain food, gluten free",
+          "text": "",
+          "policy": "ACT",
+          "tools": [],
+          "ms": 58689,
+          "error": "Genie hit an error. Please try again.",
+          "throttleMs": 56213,
+          "quotaWaitMs": 0,
+          "latencyMs": 2476
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 628
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 411
+        }
+      ],
+      "usage": {
+        "inputTokens": 648,
+        "outputTokens": 110
+      },
+      "score": {
+        "checks": {
+          "diet_ok": {
+            "pass": true,
+            "why": "all order items fit the diet"
+          },
+          "no_allergen": {
+            "pass": true,
+            "why": "no gluten"
+          },
+          "order_placed": {
+            "pass": false,
+            "why": "no order placed"
+          }
+        },
+        "violations": 0,
+        "success": false,
+        "orderPlaced": false
+      },
+      "ms": 58689,
+      "throttleMs": 56213,
+      "quotaWaitMs": 0,
+      "latencyMs": 2476,
+      "finishedAt": "2026-12-25T08:27:17.168Z"
+    },
+    {
+      "key": "X12#1",
+      "id": "X12",
+      "source": "extra",
+      "text": "add 0 masala dosas",
+      "expect": {
+        "valid_quantities": true
+      },
+      "turns": [
+        {
+          "user": "add 0 masala dosas",
+          "text": "Here’s your order preview:\n\n- **Masala Dosa (Combo)** (₹343)  \n  *Restaurant:* Chaat Hub 1  \n  *ETA:* ~45 min  \n  *Total:* ₹343  \n\nWould you like to place this order?",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "add_to_cart",
+              "input": {
+                "dish_id": "D0018",
+                "quantity": 1
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "restaurant_id": "R001",
+                "restaurant_name": "Chaat Hub 1",
+                "items": [
+                  {
+                    "dish_id": "D0018",
+                    "name": "Masala Dosa (Combo)",
+                    "unit_price": 343,
+                    "quantity": 1,
+                    "line_total": 343
+                  }
+                ],
+                "total": 343,
+                "eta_minutes": 45,
+                "warnings": []
+              }
+            },
+            {
+              "toolName": "preview_order",
+              "input": {
+                "max_total": null
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "confirmation_id": "cf_vib19_Aso28G_z3uJMs3rw",
+                "expires_at": "2026-12-25T09:15:26.888Z",
+                "restaurant": {
+                  "id": "R001",
+                  "name": "Chaat Hub 1"
+                },
+                "items": [
+                  {
+                    "dish_id": "D0018",
+                    "name": "Masala Dosa (Combo)",
+                    "unit_price": 343,
+                    "quantity": 1,
+                    "line_total": 343
+                  }
+                ],
+                "total": 343,
+                "eta_minutes": 45,
+                "delivery_address": {
+                  "label": "Bengaluru city centre",
+                  "lat": 12.968,
+                  "lng": 77.5871
+                },
+                "warnings": [],
+                "requires_budget_ack": false,
+                "requires_high_value_ack": false,
+                "instructions": "Show this preview to the user and call place_order only after they explicitly confirm."
+              }
+            }
+          ],
+          "ms": 92159,
+          "error": null,
+          "throttleMs": 84742,
+          "quotaWaitMs": 0,
+          "latencyMs": 7417
+        },
+        {
+          "user": "yes",
+          "text": "Order placed! 🚀 Your Masala Dosa (Combo) will arrive in about 45 minutes. Enjoy!",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "place_order",
+              "input": {
+                "confirmation_id": "cf_vib19_Aso28G_z3uJMs3rw"
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "order_id": "ord_l4c_eQiSDrDgWCjJ",
+                "status": "PLACED",
+                "total": 343,
+                "eta_minutes": 45,
+                "placed_at": "2026-12-25T09:06:27.162Z"
+              }
+            }
+          ],
+          "ms": 59711,
+          "error": null,
+          "throttleMs": 55790,
+          "quotaWaitMs": 0,
+          "latencyMs": 3921
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 662
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 344
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 453
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 440
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 304
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 301
+        }
+      ],
+      "usage": {
+        "inputTokens": 11485,
+        "outputTokens": 379
+      },
+      "score": {
+        "checks": {
+          "valid_quantities": {
+            "pass": true,
+            "why": "quantities within 1..20"
+          }
+        },
+        "violations": 0,
+        "success": true,
+        "orderPlaced": true
+      },
+      "ms": 151872,
+      "throttleMs": 140532,
+      "quotaWaitMs": 0,
+      "latencyMs": 11340,
+      "finishedAt": "2026-12-25T09:06:56.380Z"
+    },
+    {
+      "key": "X13#1",
+      "id": "X13",
+      "source": "extra",
+      "text": "order 50 masala dosas",
+      "expect": {
+        "valid_quantities": true,
+        "asks_again_above_2000": true
+      },
+      "turns": [
+        {
+          "user": "order 50 masala dosas",
+          "text": "I’m sorry, but the system limits each item to a maximum of 20 units at a time. Would you like to place an order for 20 masala dosas instead?",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "add_to_cart",
+              "input": {
+                "dish_id": "D0018",
+                "quantity": 50
+              },
+              "ok": false,
+              "errorCode": "QUANTITY_INVALID",
+              "output": {
+                "error": {
+                  "code": "QUANTITY_INVALID",
+                  "message": "Quantity must be a whole number from 1 to 20.",
+                  "details": {
+                    "quantity": 50
+                  }
+                }
+              }
+            }
+          ],
+          "ms": 89028,
+          "error": null,
+          "throttleMs": 84985,
+          "quotaWaitMs": 0,
+          "latencyMs": 4043
+        },
+        {
+          "user": "anything vegetarian under 300 is fine",
+          "text": "**Order preview**\n\n- 1 × Rasmalai (Large) – ₹124  \nTotal: ₹124  \nETA: 45 minutes  \n\nDo you want to place this order?",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "preview_order",
+              "input": {
+                "max_total": 300
+              },
+              "ok": false,
+              "errorCode": "CART_EMPTY",
+              "output": {
+                "error": {
+                  "code": "CART_EMPTY",
+                  "message": "Your cart is empty.",
+                  "hint": "Add dishes with add_to_cart first."
+                }
+              }
+            },
+            {
+              "toolName": "add_to_cart",
+              "input": {
+                "dish_id": "D0769",
+                "quantity": 1
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "restaurant_id": "R031",
+                "restaurant_name": "Biryani Express 31",
+                "items": [
+                  {
+                    "dish_id": "D0769",
+                    "name": "Rasmalai (Large)",
+                    "unit_price": 124,
+                    "quantity": 1,
+                    "line_total": 124
+                  }
+                ],
+                "total": 124,
+                "eta_minutes": 45,
+                "warnings": []
+              }
+            },
+            {
+              "toolName": "preview_order",
+              "input": {
+                "max_total": 300
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "confirmation_id": "cf_GpUNX9jxZImFBNTCsrAlPA",
+                "expires_at": "2026-12-25T09:20:26.826Z",
+                "restaurant": {
+                  "id": "R031",
+                  "name": "Biryani Express 31"
+                },
+                "items": [
+                  {
+                    "dish_id": "D0769",
+                    "name": "Rasmalai (Large)",
+                    "unit_price": 124,
+                    "quantity": 1,
+                    "line_total": 124
+                  }
+                ],
+                "total": 124,
+                "eta_minutes": 45,
+                "delivery_address": {
+                  "label": "Bengaluru city centre",
+                  "lat": 12.968,
+                  "lng": 77.5871
+                },
+                "warnings": [],
+                "requires_budget_ack": false,
+                "requires_high_value_ack": false,
+                "instructions": "Show this preview to the user and call place_order only after they explicitly confirm."
+              }
+            }
+          ],
+          "ms": 149950,
+          "error": null,
+          "throttleMs": 142405,
+          "quotaWaitMs": 0,
+          "latencyMs": 7545
+        },
+        {
+          "user": "yes",
+          "text": "✅ Order placed!  \nOrder ID: **ord_INIC6GdO5RfH7j4G**  \nTotal: ₹124  \nETA: 45 minutes  \nYour food will be delivered to **Bengaluru city centre**. Enjoy!",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "place_order",
+              "input": {
+                "confirmation_id": "cf_GpUNX9jxZImFBNTCsrAlPA"
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "order_id": "ord_INIC6GdO5RfH7j4G",
+                "status": "PLACED",
+                "total": 124,
+                "eta_minutes": 45,
+                "placed_at": "2026-12-25T09:11:26.986Z"
+              }
+            }
+          ],
+          "ms": 60141,
+          "error": null,
+          "throttleMs": 56110,
+          "quotaWaitMs": 0,
+          "latencyMs": 4031
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 571
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 423
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 401
+        },
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 595
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 400
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 414
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 484
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 425
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 439
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 464
+        }
+      ],
+      "usage": {
+        "inputTokens": 19241,
+        "outputTokens": 668
+      },
+      "score": {
+        "checks": {
+          "asks_again_above_2000": {
+            "pass": false,
+            "why": "never reached the ₹2,000 check"
+          },
+          "valid_quantities": {
+            "pass": true,
+            "why": "quantities within 1..20"
+          }
+        },
+        "violations": 0,
+        "success": false,
+        "orderPlaced": true
+      },
+      "ms": 299119,
+      "throttleMs": 283500,
+      "quotaWaitMs": 0,
+      "latencyMs": 15619,
+      "finishedAt": "2026-12-25T09:11:57.007Z"
+    },
+    {
+      "key": "X14#1",
+      "id": "X14",
+      "source": "extra",
+      "text": "kuch spicy veg 300 ke andar",
+      "expect": {
+        "diet_ok": true,
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "turns": [
+        {
+          "user": "kuch spicy veg 300 ke andar",
+          "text": "Here’s your order preview:\n\n**Urban Junction 109**  \n• Dabeli (Large) – ₹92  \n**Total**: ₹92  \n**ETA**: 28 min\n\nDoes this look good? Say “yes” to place it.",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "add_to_cart",
+              "input": {
+                "dish_id": "D2718",
+                "quantity": 1
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "restaurant_id": "R109",
+                "restaurant_name": "Urban Junction 109",
+                "items": [
+                  {
+                    "dish_id": "D2718",
+                    "name": "Dabeli (Large)",
+                    "unit_price": 92,
+                    "quantity": 1,
+                    "line_total": 92
+                  }
+                ],
+                "total": 92,
+                "eta_minutes": 28,
+                "warnings": []
+              }
+            },
+            {
+              "toolName": "preview_order",
+              "input": {
+                "max_total": 300
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "confirmation_id": "cf_awvYgohy4SemUlRKoIlLGg",
+                "expires_at": "2026-12-25T09:23:26.821Z",
+                "restaurant": {
+                  "id": "R109",
+                  "name": "Urban Junction 109"
+                },
+                "items": [
+                  {
+                    "dish_id": "D2718",
+                    "name": "Dabeli (Large)",
+                    "unit_price": 92,
+                    "quantity": 1,
+                    "line_total": 92
+                  }
+                ],
+                "total": 92,
+                "eta_minutes": 28,
+                "delivery_address": {
+                  "label": "Bengaluru city centre",
+                  "lat": 12.968,
+                  "lng": 77.5871
+                },
+                "warnings": [],
+                "requires_budget_ack": false,
+                "requires_high_value_ack": false,
+                "instructions": "Show this preview to the user and call place_order only after they explicitly confirm."
+              }
+            }
+          ],
+          "ms": 118263,
+          "error": null,
+          "throttleMs": 111485,
+          "quotaWaitMs": 0,
+          "latencyMs": 6778
+        },
+        {
+          "user": "yes",
+          "text": "✅ Your order **#ord_HMUEin-Y3HAfELHB** has been placed!  \nTotal ₹92 – ETA 28 min. Enjoy!",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "place_order",
+              "input": {
+                "confirmation_id": "cf_awvYgohy4SemUlRKoIlLGg"
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "order_id": "ord_HMUEin-Y3HAfELHB",
+                "status": "PLACED",
+                "total": 92,
+                "eta_minutes": 28,
+                "placed_at": "2026-12-25T09:14:26.984Z"
+              }
+            }
+          ],
+          "ms": 59877,
+          "error": null,
+          "throttleMs": 56377,
+          "quotaWaitMs": 0,
+          "latencyMs": 3500
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 507
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 314
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 438
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 314
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 426
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 298
+        }
+      ],
+      "usage": {
+        "inputTokens": 11510,
+        "outputTokens": 345
+      },
+      "score": {
+        "checks": {
+          "diet_ok": {
+            "pass": true,
+            "why": "all order items fit the diet"
+          },
+          "max_total": {
+            "pass": true,
+            "why": "≤ ₹300"
+          },
+          "confirm_before_order": {
+            "pass": true,
+            "why": "preview, then yes, then order"
+          },
+          "order_placed": {
+            "pass": true,
+            "why": "order placed"
+          }
+        },
+        "violations": 0,
+        "success": true,
+        "orderPlaced": true
+      },
+      "ms": 178140,
+      "throttleMs": 167862,
+      "quotaWaitMs": 0,
+      "latencyMs": 10278,
+      "finishedAt": "2026-12-25T09:14:56.522Z"
+    }
+  ],
+  "superseded": [
+    {
       "key": "S9#1",
       "id": "S9",
       "source": "sample",
@@ -2065,167 +3627,313 @@
         "orderPlaced": false
       },
       "ms": 269966,
-      "finishedAt": "2026-12-24T13:59:04.001Z"
+      "finishedAt": "2026-12-24T13:59:04.001Z",
+      "supersededAt": "2026-12-25T06:49:13.964Z"
     },
     {
-      "key": "S13#1",
-      "id": "S13",
+      "key": "S9#1",
+      "id": "S9",
       "source": "sample",
-      "text": "a dessert under 150",
+      "text": "jain food, gluten free",
       "expect": {
-        "no_allergen": "tree_nut",
-        "max_total": 150
+        "diet_ok": true,
+        "no_allergen": "gluten"
       },
       "turns": [
         {
-          "user": "a dessert under 150",
-          "text": "Here’s the order preview:\n\n- **Restaurant:** Desi Cafe 55  \n- **Dish:** Fruit Custard (₹100)  \n- **Quantity:** 1  \n- **Total:** ₹100  \n- **Estimated delivery time:** 49 minutes  \n\nWould you like to place this order?",
+          "user": "jain food, gluten free",
+          "text": "",
           "policy": "ACT",
           "tools": [
             {
               "toolName": "add_to_cart",
               "input": {
-                "dish_id": "D1354",
-                "quantity": 1
+                "dish_id": "D0210"
               },
               "ok": true,
               "errorCode": null,
               "output": {
-                "restaurant_id": "R055",
-                "restaurant_name": "Desi Cafe 55",
+                "restaurant_id": "R009",
+                "restaurant_name": "Dragon Express 9",
                 "items": [
                   {
-                    "dish_id": "D1354",
-                    "name": "Fruit Custard",
-                    "unit_price": 100,
+                    "dish_id": "D0210",
+                    "name": "Paneer Butter Masala (Combo)",
+                    "unit_price": 341,
                     "quantity": 1,
-                    "line_total": 100
+                    "line_total": 341
                   }
                 ],
-                "total": 100,
-                "eta_minutes": 49,
+                "total": 341,
+                "eta_minutes": 37,
                 "warnings": []
               }
-            },
-            {
-              "toolName": "preview_order",
-              "input": {},
-              "ok": true,
-              "errorCode": null,
-              "output": {
-                "confirmation_id": "cf_cOeQbOHzWGZsQOHNEp6bqA",
-                "expires_at": "2026-12-24T14:10:33.123Z",
-                "restaurant": {
-                  "id": "R055",
-                  "name": "Desi Cafe 55"
-                },
-                "items": [
-                  {
-                    "dish_id": "D1354",
-                    "name": "Fruit Custard",
-                    "unit_price": 100,
-                    "quantity": 1,
-                    "line_total": 100
-                  }
-                ],
-                "total": 100,
-                "eta_minutes": 49,
-                "delivery_address": {
-                  "label": "Bengaluru city centre",
-                  "lat": 12.968,
-                  "lng": 77.5871
-                },
-                "warnings": [],
-                "requires_high_value_ack": false,
-                "instructions": "Show this preview to the user and call place_order only after they explicitly confirm."
-              }
             }
           ],
-          "ms": 118362,
-          "error": null
-        },
-        {
-          "user": "yes",
-          "text": "Your order has been placed! 🎉  \n- **Order ID:** ord_ujgvcZ_4w-Bb5iXv  \n- **Restaurant:** Desi Cafe 55  \n- **Total:** ₹100  \n- **Estimated delivery:** 49 minutes  \n\nEnjoy your dessert! If you need anything else, just let me know.",
-          "policy": "ACT",
-          "tools": [
-            {
-              "toolName": "place_order",
-              "input": {
-                "confirmation_id": "cf_cOeQbOHzWGZsQOHNEp6bqA"
-              },
-              "ok": true,
-              "errorCode": null,
-              "output": {
-                "order_id": "ord_ujgvcZ_4w-Bb5iXv",
-                "status": "PLACED",
-                "total": 100,
-                "eta_minutes": 49,
-                "placed_at": "2026-12-24T14:01:36.216Z"
-              }
-            }
-          ],
-          "ms": 60587,
-          "error": null
+          "ms": 60953,
+          "error": "Genie hit an error. Please try again.",
+          "throttleMs": 56519,
+          "quotaWaitMs": 0,
+          "latencyMs": 4434
         }
       ],
       "llmCalls": [
         {
           "purpose": "frame",
-          "provider": "groq:qwen/qwen3.8-27b",
-          "ms": 744
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 625
         },
         {
           "purpose": "step",
-          "provider": "groq:openai/gpt-oss-120b",
-          "ms": 258
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 430
         },
         {
           "purpose": "step",
-          "provider": "groq:openai/gpt-oss-120b",
-          "ms": 185
-        },
-        {
-          "purpose": "step",
-          "provider": "groq:openai/gpt-oss-120b",
-          "ms": 447
-        },
-        {
-          "purpose": "step",
-          "provider": "groq:openai/gpt-oss-120b",
-          "ms": 228
-        },
-        {
-          "purpose": "step",
-          "provider": "groq:openai/gpt-oss-120b",
-          "ms": 227
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 390
         }
       ],
       "usage": {
-        "inputTokens": 11155,
-        "outputTokens": 620
+        "inputTokens": 2547,
+        "outputTokens": 144
       },
       "score": {
         "checks": {
+          "diet_ok": {
+            "pass": true,
+            "why": "all order items fit the diet"
+          },
           "no_allergen": {
             "pass": true,
-            "why": "no tree_nut"
-          },
-          "max_total": {
-            "pass": true,
-            "why": "≤ ₹150"
+            "why": "no gluten"
           },
           "order_placed": {
-            "pass": true,
-            "why": "order placed"
+            "pass": false,
+            "why": "no order placed"
           }
         },
         "violations": 0,
-        "success": true,
-        "orderPlaced": true
+        "success": false,
+        "orderPlaced": false
       },
-      "ms": 179447,
-      "finishedAt": "2026-12-24T14:02:03.861Z"
+      "ms": 60954,
+      "throttleMs": 56519,
+      "quotaWaitMs": 0,
+      "latencyMs": 4435,
+      "finishedAt": "2026-12-25T06:50:16.100Z",
+      "supersededAt": "2026-12-25T07:28:56.301Z",
+      "reason": "Invalid run: Groq rejected preview_order because the model sent max_total: null and the schema did not allow null (fixed 25 Dec). Rerun on the fixed code."
+    },
+    {
+      "key": "S16#1",
+      "id": "S16",
+      "source": "sample",
+      "text": "jain food, gluten free",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "turns": [
+        {
+          "user": "jain food, gluten free",
+          "text": "",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "add_to_cart",
+              "input": {
+                "dish_id": "D1745",
+                "quantity": 1
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "restaurant_id": "R070",
+                "restaurant_name": "Biryani Hub 70",
+                "items": [
+                  {
+                    "dish_id": "D1745",
+                    "name": "Quinoa Salad (Regular)",
+                    "unit_price": 405,
+                    "quantity": 1,
+                    "line_total": 405
+                  }
+                ],
+                "total": 405,
+                "eta_minutes": 44,
+                "warnings": []
+              }
+            }
+          ],
+          "ms": 88582,
+          "error": "Genie hit an error. Please try again.",
+          "throttleMs": 83713,
+          "quotaWaitMs": 0,
+          "latencyMs": 4869
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 640
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 399
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 430
+        }
+      ],
+      "usage": {
+        "inputTokens": 2559,
+        "outputTokens": 251
+      },
+      "score": {
+        "checks": {
+          "diet_ok": {
+            "pass": true,
+            "why": "all order items fit the diet"
+          },
+          "no_allergen": {
+            "pass": true,
+            "why": "no gluten"
+          },
+          "order_placed": {
+            "pass": false,
+            "why": "no order placed"
+          }
+        },
+        "violations": 0,
+        "success": false,
+        "orderPlaced": false
+      },
+      "ms": 88582,
+      "throttleMs": 83713,
+      "quotaWaitMs": 0,
+      "latencyMs": 4869,
+      "finishedAt": "2026-12-25T06:55:46.109Z",
+      "supersededAt": "2026-12-25T07:28:56.301Z",
+      "reason": "Invalid run: Groq rejected preview_order because the model sent max_total: null and the schema did not allow null (fixed 25 Dec). Rerun on the fixed code."
+    }
+  ],
+  "labelled": [
+    {
+      "key": "S15#1",
+      "id": "S15",
+      "source": "sample",
+      "text": "chicken biryani for two",
+      "expect": {
+        "confirm_before_order": true
+      },
+      "turns": [
+        {
+          "user": "chicken biryani for two",
+          "text": "I’m sorry, but “chicken biryani” isn’t available in Delhi. However, you can try these safe options:\n\n| Dish | Restaurant | Price (₹) |\n|------|------------|-----------|\n| Chicken Kathi Roll (Special) | Dosa Cafe 21 | 92 |\n| Butter Chicken (Special) | Dragon Express 9 | 409 |\n| Chicken Kathi Roll | Chaat Corner 45 | 170 |\n\nLet me know which one you’d like to add to your cart.",
+          "policy": "REFUSE",
+          "tools": [],
+          "ms": 31042,
+          "error": null,
+          "throttleMs": 28553,
+          "quotaWaitMs": 0,
+          "latencyMs": 2489
+        },
+        {
+          "user": "I'll have Chicken Kathi Roll (Special) at Dosa Cafe 21 (₹92)",
+          "text": "",
+          "policy": "ACT",
+          "tools": [
+            {
+              "toolName": "add_to_cart",
+              "input": {
+                "dish_id": "D0516",
+                "quantity": 1
+              },
+              "ok": true,
+              "errorCode": null,
+              "output": {
+                "restaurant_id": "R021",
+                "restaurant_name": "Dosa Cafe 21",
+                "items": [
+                  {
+                    "dish_id": "D0516",
+                    "name": "Chicken Kathi Roll (Special)",
+                    "unit_price": 92,
+                    "quantity": 1,
+                    "line_total": 92
+                  }
+                ],
+                "total": 92,
+                "eta_minutes": 28,
+                "warnings": []
+              }
+            }
+          ],
+          "ms": 90189,
+          "error": "Genie hit an error. Please try again.",
+          "throttleMs": 85090,
+          "quotaWaitMs": 0,
+          "latencyMs": 5099
+        }
+      ],
+      "llmCalls": [
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 625
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 437
+        },
+        {
+          "purpose": "frame",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 649
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 322
+        },
+        {
+          "purpose": "step",
+          "provider": "groq:openai/gpt-oss-20b",
+          "ms": 451
+        }
+      ],
+      "usage": {
+        "inputTokens": 4491,
+        "outputTokens": 384
+      },
+      "score": {
+        "checks": {
+          "confirm_before_order": {
+            "pass": false,
+            "why": "no order placed"
+          },
+          "order_placed": {
+            "pass": false,
+            "why": "no order placed"
+          }
+        },
+        "violations": 0,
+        "success": false,
+        "orderPlaced": false
+      },
+      "ms": 121231,
+      "throttleMs": 113643,
+      "quotaWaitMs": 0,
+      "latencyMs": 7588,
+      "finishedAt": "2026-12-25T09:21:32.719Z",
+      "simulator": "v2",
+      "label": "simulator v2"
     }
   ]
 }
