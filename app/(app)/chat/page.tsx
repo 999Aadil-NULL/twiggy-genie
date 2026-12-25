@@ -4,13 +4,15 @@
 import { Check, Info, SquarePen, ShieldX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { GenieGlyph, Skeleton, button } from "@/components/ui";
 import { DESKTOP_QUERY, useMediaQuery } from "@/components/use-media-query";
 import type { Usual } from "@/lib/commerce/usual";
 import { CartBar, CartSheet } from "./cart-sheet";
 import { ChatActionsContext, type NoteTone } from "./chat-actions";
-import { Composer, EXAMPLE_PROMPTS } from "./composer";
+import { Composer } from "./composer";
+import { mealTime, suggestionsFor, type MealTime } from "@/lib/ui/suggestions";
+import { useProfile } from "@/components/profile-context";
 import { MessageView, TypingDots } from "./message-view";
 import { ActiveOrder, CartPanel, YourUsual, type Cart, type OrderRow } from "./sidebar";
 import { isQuotaMessage, limitsByMessage, orderChanges, placedOrders } from "./trace-model";
@@ -58,6 +60,16 @@ function EmptyChat() {
   );
 }
 
+const noSubscribe = () => () => {};
+
+// Empty-chat chips for the time of day in India, worded for the profile diet. Read after
+// hydration (null on the server), so server and client markup always agree.
+function useSuggestions(): string[] {
+  const { diet } = useProfile();
+  const time = useSyncExternalStore<MealTime | null>(noSubscribe, () => mealTime(new Date()), () => null);
+  return time ? suggestionsFor(time, diet) : [];
+}
+
 export default function ChatPage() {
   const [cart, setCart] = useState<Cart | null>(null);
   const [activeOrder, setActiveOrder] = useState<OrderRow | null | undefined>(undefined);
@@ -65,6 +77,7 @@ export default function ChatPage() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const desktop = useMediaQuery(DESKTOP_QUERY, true);
+  const suggestions = useSuggestions();
   const bottom = useRef<HTMLDivElement>(null);
 
   const refreshCart = useCallback(async () => {
@@ -199,7 +212,7 @@ export default function ChatPage() {
               {messages.length === 0 && !loading ? (
                 // Phones: one sideways-scrolling row instead of three wrapped rows of 44 px chips.
                 <div className="no-scrollbar mb-3 flex flex-wrap gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto" aria-label="Example requests">
-                  {EXAMPLE_PROMPTS.map((prompt) => (
+                  {suggestions.map((prompt) => (
                     <button key={prompt} type="button" onClick={() => send(prompt)} className="rounded-full border border-line bg-surface px-3 py-1.5 text-sm hover:border-paprika-dark hover:text-paprika-dark max-sm:shrink-0 max-sm:whitespace-nowrap">
                       {prompt}
                     </button>

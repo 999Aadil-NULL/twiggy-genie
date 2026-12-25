@@ -139,5 +139,3 @@ export function Composer({ onSend, disabled, speaker }: { onSend: (text: string)
     </div>
   );
 }
-
-export const EXAMPLE_PROMPTS = ["Spicy veg under ₹300 in 30 min", "Jain, gluten free", "Track my order", "Kuch spicy veg 300 ke andar"];
