@@ -2,8 +2,8 @@
 
 | Run | Task success | Constraint violations | Intents recorded |
 |---|---|---|---|
-| Baseline | 25/36 | 0 | 36/44 |
-| After fixes (failed + never-run intents rerun: 14/19) | 34/39 | 0 | 39/44 |
+| Baseline | 25/36 | 0 | 36/39 |
+| After fixes (failed + never-run intents rerun: 14/14) | 34/39 | 0 | 39/39 |
 
 ## Provider reliability (all runs)
 
@@ -20,7 +20,7 @@ Malformed tool call = the provider rejected or couldn't parse the tool call the 
 
 Target `http://localhost:3000` · chain `groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b,google:gemini-3.5-flash,groq:openai/gpt-oss-120b,openrouter:google/gemma-4-31b-it:free` · ≤ 8 LLM calls/min · k = 1
 
-**Partial run: 36 of 44 intents recorded.** Not run yet: X12#1, X13#1, X14#1, X15#1, X16#1, X17#1, X18#1, X19#1.
+**Partial run: 36 of 39 intents recorded.** Not run yet: X12#1, X13#1, X14#1.
 
 | Metric | Value |
 |---|---|
@@ -107,7 +107,7 @@ Target `http://localhost:3000` · chain `groq:openai/gpt-oss-20b,groq:qwen/qwen3
 
 Target `http://localhost:3000` · chain `groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b,google:gemini-3.5-flash,groq:openai/gpt-oss-120b,openrouter:google/gemma-4-31b-it:free` · ≤ 2 LLM calls/min · k = 1
 
-**Partial run: 14 of 19 intents recorded.** Not run yet: X15#1, X16#1, X17#1, X18#1, X19#1.
+All 14 intents recorded.
 
 | Metric | Value |
 |---|---|
@@ -201,6 +201,7 @@ Target `http://localhost:3000` · chain `groq:openai/gpt-oss-20b,groq:qwen/qwen3
 - **"post-retry" rows** (labelled, not counted): only S9, S23 and S15 (simulator v2) were rerun, with the same chain as before (gpt-oss-20b first) so that the retry is the only change. **S9 PASS** (jain + gluten-free Paneer Butter Masala, ₹341, preview → yes → placed). **S23 PASS** (no Jain-friendly gluten-free match in Pune; after the simulator's neutral answer, Jeera Rice ₹286 placed; Groq rate limits moved some steps to qwen3.8-27b). **S15 FAIL**: the turn died on a network error (`fetch failed: ECONNRESET`) before any malformed tool call, so the retry did not come into play. No malformed call occurred in these three reruns, so they show the intents can pass but do not by themselves exercise the retry; the retry is covered by fake-model tests (`tests/model.test.ts`, `tests/genie-retry.test.ts`).
 - **25 Dec, LLM_CHAIN reordered by reliability** (table "Provider reliability" above; `.env.example`): `groq:openai/gpt-oss-120b, groq:qwen/qwen3.8-27b, google:gemini-3.5-flash, groq:openai/gpt-oss-20b, openrouter:google/gemma-4-31b-it:free`. gpt-oss-120b: 0 malformed in 25 steps, 4/4 intents, fastest responses. gemini-3.5-flash also had 0 malformed but only 17 steps / 1 intent, a 16 s median response and a 20-request daily limit, so it stays third. gpt-oss-20b, first until now, had the most malformed calls (5%) and the lowest pass rate (52%). All earlier records ran with the old order.
 - **25 Dec, Hinglish bonus (M7 part 2a), labelled "hinglish" rows** (not counted): 5 new intents X15–X19 in `scripts/intents.extra.json`, run once with the unchanged chain and simulator v2. All 5 scored PASS and Genie answered in Hinglish, but **X16 was a false pass**: "shakahari" means vegetarian, yet Genie ordered a Chicken Kathi Roll. The intent's checks didn't catch it because that test user's profile is non-veg. Two causes: the LLM frame read "shakahari" as non-veg and won over the rule-read "veg", and the agent model also searched `diet: "non-veg"`. Fixes: the stricter of the frame's diet and the typed diet wins (`withTextConstraints`), and Genie adds the stated diet and allergens to every search_restaurants / get_menu call (and the allergens to add_to_cart) in code (`withStatedConstraints`, `lib/agent/order-checks.ts`). A new eval check `stated_diet` was added to X16. X16 reruns: **"hinglish (diet fix)" FAIL** (frame fixed, but the agent model still searched non-veg; no order placed), then **"hinglish (stated diet enforced)" PASS** (veg Rasmalai ₹124, preview → yes → placed). The original X16 row is kept as recorded and scored under its old checks.
+- **25 Dec, Hinglish intents are labelled-only.** X15–X19 were added after the counted eval and, per the human's instruction, run only as labelled rows. They carry `"labelled_only": true` in `scripts/intents.extra.json`: `pnpm eval` runs them only when named with `--only`, and they are not in the counted totals (adding them had briefly turned the landing into "Provisional: 39 of 44"). Drop the flag to include them in a future full run.
 
 ## Price table used (cost estimate only)
 
