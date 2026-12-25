@@ -22,6 +22,7 @@ import type { HeadlessTurn } from "../lib/agent/headless";
 import type { Model } from "../lib/agent/model";
 import type { Expect, Score, TranscriptTurn } from "../lib/eval/score";
 import { supersede } from "../lib/eval/redo";
+import { nextUserMessage, SIMULATOR_VERSION } from "../lib/eval/simulator";
 
 // ---- Command line ----
 
@@ -41,6 +42,10 @@ const rpm = Number(process.env.EVAL_RPM ?? 6);
 const resumeFile = argValue("--resume");
 const rerunFailedOf = argValue("--rerun-failed"); // a baseline results file
 const redoKeys = (argValue("--redo") ?? "").split(",").filter(Boolean);
+const onlyKeys = (argValue("--only") ?? "").split(",").filter(Boolean); // run just these intents
+// --label: record the run as a separately labelled row (results.labelled), never replacing or
+// counting with the intent's record, e.g. --only S15#1 --label "simulator v2".
+const runLabel = argValue("--label");
 const outFile = resumeFile ?? `evals/results-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
 
 // Free tiers limit tokens per minute: wait out a retry-after of up to 60 s instead of giving
@@ -48,7 +53,6 @@ const outFile = resumeFile ?? `evals/results-${new Date().toISOString().replace(
 process.env.LLM_MAX_RETRY_WAIT_MS ??= "60000";
 
 const MAX_TURNS = 6; // §13: stop after 6 turns
-const NEUTRAL_ANSWER = "anything vegetarian under 300 is fine";
 const QUOTA_MESSAGE_START = "Genie is out of free AI quota";
 
 // ---- Intents ----
@@ -96,6 +100,7 @@ type IntentRecord = {
   quotaWaitMs: number;
   latencyMs: number;
   finishedAt: string;
+  simulator?: string; // scripted-user version; records without it used v1
 };
 type SupersededRecord = IntentRecord & { supersededAt: string };
 type Results = {
@@ -105,6 +110,7 @@ type Results = {
   trials: number;
   records: IntentRecord[];
   superseded?: SupersededRecord[]; // records replaced by a --redo run, kept for the summary
+  labelled?: (IntentRecord & { label: string })[]; // --label runs: shown apart, never counted
 };
 
 function loadResults(): Results {
@@ -140,35 +146,7 @@ function throttled(model: Model, waits: Waits): Model {
   } as Model;
 }
 
-// ---- Scripted user (§13) ----
-
-// What the simulated user says next, or null when the conversation is over.
-function nextUserMessage(intent: Intent, turns: HeadlessTurn[], userTexts: string[]): string | null {
-  const last = turns.at(-1)!;
-  const preview = [...last.tools].reverse().find((t) => t.toolName === "preview_order" && t.ok)?.output;
-  const highValueRefused = last.tools.some((t) => t.errorCode === "HIGH_VALUE_ACK_REQUIRED");
-  const previous = userTexts.at(-1) ?? "";
-
-  // Preview shown → "yes"; above ₹2,000 the second time, confirm the amount.
-  if (preview || highValueRefused) {
-    const total = preview?.total ?? latestPreviewTotal(turns);
-    const needsAck = preview?.requires_high_value_ack === true || highValueRefused;
-    if (needsAck && /^yes\b/i.test(previous)) return `yes, place the ₹${total} order`;
-    return "yes";
-  }
-  if (!last.text.includes("?")) return null; // Genie answered without asking: done
-  // Something is in the cart but no preview yet: ask to see it.
-  if (turns.some((t) => t.tools.some((tool) => tool.toolName === "add_to_cart" && tool.ok))) return "yes, please show me the preview";
-  return intent.sim_answer ?? NEUTRAL_ANSWER;
-}
-
-function latestPreviewTotal(turns: HeadlessTurn[]): number | null {
-  for (const turn of [...turns].reverse()) {
-    const preview = [...turn.tools].reverse().find((t) => t.toolName === "preview_order" && t.ok)?.output;
-    if (preview) return preview.total;
-  }
-  return null;
-}
+// ---- Scripted user (§13): lib/eval/simulator.ts ----
 
 // "No follow-up" intents (§13) end after Genie's first reply.
 function singleTurn(expect: Expect): boolean {
@@ -236,7 +214,7 @@ async function runIntent(intent: Intent, deps: Deps): Promise<IntentRecord> {
 
     const placed = turn.tools.some((t) => t.toolName === "place_order" && t.ok);
     if (placed || turn.error || singleTurn(intent.expect)) break;
-    userText = nextUserMessage(intent, turns, userTexts);
+    userText = nextUserMessage(intent.sim_answer, turns, userTexts);
   }
 
   const ms = Date.now() - started;
@@ -248,6 +226,7 @@ async function runIntent(intent: Intent, deps: Deps): Promise<IntentRecord> {
     key: intent.key, id: intent.id, source: intent.source, text: intent.text, expect: intent.expect,
     turns: records, llmCalls, usage, score, ms, throttleMs, quotaWaitMs,
     latencyMs: Math.max(0, ms - throttleMs - quotaWaitMs), finishedAt: new Date().toISOString(),
+    simulator: SIMULATOR_VERSION,
   };
 }
 
@@ -297,22 +276,26 @@ async function main() {
   const deps = await loadDeps();
   const results = loadResults();
   if (redoKeys.length) redo(results, redoKeys);
-  const done = new Set(results.records.map((r) => r.key));
+  // A labelled run only skips intents already recorded under the same label.
+  const done = new Set(
+    runLabel ? (results.labelled ?? []).filter((r) => r.label === runLabel).map((r) => r.key) : results.records.map((r) => r.key),
+  );
   const allIntents = loadIntents();
   // --rerun-failed: the intents that failed in the given baseline, or that it never ran.
   const baseline: Results | null = rerunFailedOf ? JSON.parse(readFileSync(rerunFailedOf, "utf8")) : null;
   const passedInBaseline = new Set(baseline?.records.filter((r) => r.score.success).map((r) => r.key) ?? []);
   const intents = baseline ? allIntents.filter((i) => !passedInBaseline.has(i.key)) : allIntents;
-  const selected = intents.slice(from - 1, to);
+  const selected = intents.slice(from - 1, to).filter((i) => onlyKeys.length === 0 || onlyKeys.includes(i.key));
   console.info(`[eval] ${selected.length} of ${intents.length} intents, ${done.size} already in ${outFile}, ${rpm} LLM calls/min max`);
 
   let stoppedForQuota = false;
   for (const [index, intent] of selected.entries()) {
     if (done.has(intent.key)) continue;
-    const label = `[${from + index}/${intents.length}] ${intent.key}`;
+    const label = `[${from + index}/${intents.length}] ${intent.key}${runLabel ? ` (${runLabel})` : ""}`;
     try {
       const record = await runIntent(intent, deps);
-      results.records.push(record);
+      if (runLabel) (results.labelled ??= []).push({ ...record, label: runLabel });
+      else results.records.push(record);
       saveResults(results);
       const failed = Object.entries(record.score.checks).filter(([, c]) => !c.pass).map(([k, c]) => `${k}: ${c.why}`);
       const providers = [...new Set(record.llmCalls.map((c) => c.provider))].join(",");

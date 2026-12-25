@@ -158,3 +158,19 @@ describe("latency without waits", () => {
     expect(md).toContain("| 2.0 s* | 120.0 s |"); // recomputed latency is marked
   });
 });
+
+describe("labelled reruns", () => {
+  it("are listed in their own table and not counted in the numbers", () => {
+    const record = (key: string, success: boolean) => ({
+      key, id: key, text: "chicken biryani for two", turns: [], llmCalls: [], usage: { inputTokens: 0, outputTokens: 0 }, ms: 1000,
+      score: { success, violations: 0, checks: (success ? {} : { order_placed: { pass: false, why: "no order placed" } }) as Record<string, { pass: boolean; why: string }> },
+    });
+    const md = buildSummary(
+      { baseUrl: "http://x", chain: null, rpm: 2, trials: 1, records: [record("S15#1", false)], labelled: [{ ...record("S15#1", true), label: "simulator v2", finishedAt: "2026-12-25" }] },
+      ["S15#1"], {}, "Run",
+    );
+    expect(md).toContain("| Task success | 0/1 (0%) |"); // the labelled PASS is not counted
+    expect(md).toContain("### Labelled reruns (not counted above)");
+    expect(md).toContain("| S15#1 | simulator v2 | chicken biryani for two | PASS | - | 2026-12-25 |");
+  });
+});
