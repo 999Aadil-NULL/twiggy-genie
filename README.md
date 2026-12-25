@@ -63,7 +63,7 @@ Header:         Authorization: Bearer tg_YOUR_TOKEN
 
 Then try: `search_restaurants {"query":"dosa"}` → `add_to_cart {"dish_id":"D0001"}` → `preview_order` → `place_order {"confirmation_id":"cf_..."}` → `track_order`. Try to break it: `place_order` without a preview, an unsafe dish, an old confirmation id, or a changed cart.
 
-**3. Try Genie:** sign up at the live URL and open **Chat**. Every reply shows what Genie did as plain-language steps ("Found 4 restaurants", "Blocked: contains peanut" in red); switch on **Developer view** to see the raw MCP calls with args, JSON results, timing and LLM provider. Nothing is ordered until you press **Confirm** or say yes. The site is installable on phones (PWA).
+**3. Try Genie:** sign up at the live URL and open **Chat**. Every reply shows what Genie did as plain-language steps ("Found 4 restaurants", "Blocked: contains peanut" in red); switch on **Developer view** to see the raw MCP calls with args, JSON results, timing and LLM provider. Nothing is ordered until you press **Confirm** or say yes. The site is installable on phones (PWA), and you can speak your order with the mic button (Chrome, Edge, Safari).
 
 ---
 
@@ -82,8 +82,20 @@ Then try: `search_restaurants {"query":"dosa"}` → `add_to_cart {"dish_id":"D00
 | G3 Live tracking | Server-sent events per order; status updates without reload | `app/api/orders/[id]/stream/route.ts` |
 | Bonus: Hinglish | "kuch teekha, 300 ke andar", "moongphali nahi", "haan" read by rules (no extra LLM call); a message with nahi/mat/ruko/cancel is never a yes; replies in Hinglish | `lib/agent/signals.ts`, `lib/agent/policy.ts` |
 | Bonus: mobile + PWA | Bottom-sheet cart, 44 px touch targets, installable app | `app/(app)/chat/cart-sheet.tsx`, `app/manifest.ts` |
+| Bonus: voice | Speak an order (English or Hindi), hear replies; a spoken yes never places an order by itself | `lib/ui/voice.ts`, `app/(app)/chat/use-voice.ts` |
+| Bonus: time-of-day suggestions | Empty-chat chips for breakfast, lunch, snacks, dinner or late night (IST), worded for your diet | `lib/ui/suggestions.ts` |
 
 **MCP tools:** `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `update_cart_item`, `remove_from_cart`, `clear_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. No tool accepts a `user_id` (the user comes from the token) and no tool can change the delivery address.
+
+## Bonus features
+
+- **Hinglish.** "kuch teekha, 300 ke andar", "moongphali nahi", "shakahari", "jaldi", "kuch meetha" (Desserts) and "haan" are read by rules, with no extra LLM call. A message with nahi/mat/ruko/cancel is never a yes. Genie answers in Hinglish when you write Hinglish. Code: `lib/agent/signals.ts`, `lib/agent/policy.ts`; tests: `tests/hinglish.test.ts`.
+- **Voice ordering.** A mic button in the chat composer, with English (en-IN) or Hindi (hi-IN). Your words appear live in the box, and recognition stops when you pause or tap again. Ordinary requests are sent when you finish speaking. **A spoken confirmation ("yes", "haan", "theek hai", "हाँ") is never sent by itself**: it waits in the box with "Tap send or Confirm to place the order", because a misheard word must not place an order. A spoken "nahi" or "cancel" never counts as a yes. "Read replies aloud" (remembered on this device) speaks Genie's reply text in an Indian English voice where available, never the tool trace or JSON. Browser APIs only, no extra packages:
+  - *Browser support:* speech input needs the Web Speech API's `SpeechRecognition`: Chrome and Edge on desktop and Android, and Safari. Firefox doesn't have it, so the mic button is hidden there. Reading aloud (`speechSynthesis`) works in all current browsers.
+  - *Privacy:* in Chrome, speech recognition sends your audio to Google's speech service to turn it into text (other browsers may use their vendor's service). Twiggy Genie never receives or stores audio, only the text you send.
+  - Code: `lib/ui/voice.ts` (rules), `app/(app)/chat/use-voice.ts` (browser APIs), `app/(app)/chat/composer.tsx`; tests: `tests/voice.test.tsx`.
+- **Time-of-day suggestions.** On an empty chat the example chips follow the time in India: breakfast 6–11 ("Idli or upma for breakfast"), lunch 11–16 ("Thali under ₹300"), snacks 16–19 ("Evening chaat"), dinner 19–23, late night 23–6 ("Light late-night bite"). They are worded for your diet: meat dishes only for non-veg profiles, "Jain …" mains for Jain profiles. Every chip names dishes that exist in the dataset. Code: `lib/ui/suggestions.ts`; tests: `tests/suggestions.test.ts`.
+- **Installable app (PWA) and mobile layout.** The web manifest (`app/manifest.ts`) and icons make the site installable: "Install app" in Chrome, "Add to Home Screen" in Safari. It opens on the chat. There's no service worker, so no API data is cached. On phones the cart is a bottom sheet, touch targets are at least 44 px, and code and snippets scroll sideways.
 
 ---
 
@@ -207,4 +219,5 @@ pnpm eval:summary evals/results-baseline.json evals/results-postfix.json   # reb
 - Rate limits are in memory, per server instance: they slow abuse rather than stop it.
 - Free tiers limit Genie to roughly one full eval a day; under heavy use it can run out of quota (the MCP server is unaffected). Small free models still make mistakes (S16: a misused `diet` value), which the server refuses but Genie may not recover from.
 - Opening hours are informational; order statuses are simulated.
+- Voice input depends on the browser (none in Firefox), and Chrome sends audio to Google's speech service; the mic is optional and typing always works.
 - The eval is small (39 intents, k = 1) with a scripted user; X13 fails partly because of the scripted user.
