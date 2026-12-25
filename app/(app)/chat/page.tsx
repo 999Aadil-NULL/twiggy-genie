@@ -1,10 +1,13 @@
 "use client";
 // Genie chat (UI_GUIDE.md §4): chat column + live sidebar (cart, active order, your usual).
+// Below 1024 px (§9) the sidebar is a bottom sheet behind a cart summary bar.
 import { Check, Info, ShieldX } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GenieGlyph } from "@/components/ui";
+import { DESKTOP_QUERY, useMediaQuery } from "@/components/use-media-query";
 import type { Usual } from "@/lib/commerce/usual";
+import { CartBar, CartSheet } from "./cart-sheet";
 import { ChatActionsContext, type NoteTone } from "./chat-actions";
 import { Composer, EXAMPLE_PROMPTS } from "./composer";
 import { MessageView, TypingDots } from "./message-view";
@@ -57,6 +60,8 @@ export default function ChatPage() {
   const [activeOrder, setActiveOrder] = useState<OrderRow | null | undefined>(undefined);
   const [usual, setUsual] = useState<Usual | null | undefined>(undefined);
   const [notes, setNotes] = useState<Note[]>([]);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const desktop = useMediaQuery(DESKTOP_QUERY, true);
   const bottom = useRef<HTMLDivElement>(null);
 
   const refreshCart = useCallback(async () => {
@@ -106,14 +111,28 @@ export default function ChatPage() {
     [messages.length],
   );
   const notesAfter = (count: number) => notes.filter((n) => n.afterCount === count).map((n) => <SystemNote key={n.id} note={n} />);
-  const actions = useMemo(() => ({ send, busy, refreshCart, note }), [send, busy, refreshCart, note]);
+  // "Edit cart": the sidebar's cart on desktop, the bottom sheet below 1024 px.
+  const openCart = useCallback(() => {
+    if (desktop) document.getElementById("cart-panel")?.focus();
+    else setSheetOpen(true);
+  }, [desktop]);
+  const closeSheet = useCallback(() => setSheetOpen(false), []);
+  const actions = useMemo(() => ({ send, busy, refreshCart, note, openCart }), [send, busy, refreshCart, note, openCart]);
+  // One copy of the panels at a time: the active order holds a live stream, and #cart-panel is an id.
+  const panels = (
+    <>
+      <CartPanel cart={cart} onChanged={refreshCart} />
+      <ActiveOrder order={activeOrder} />
+      <YourUsual usual={usual} />
+    </>
+  );
 
   return (
     <ChatActionsContext.Provider value={actions}>
       <main className="grid h-[calc(100dvh-104px)] grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section aria-label="Chat with Genie" className="flex min-h-0 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto px-6">
-            <div aria-live="polite" className="mx-auto flex min-h-full max-w-[760px] flex-col gap-5 py-6">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 max-sm:px-3">
+            <div aria-live="polite" className="mx-auto flex min-h-full max-w-[760px] flex-col gap-5 py-6 max-sm:gap-4 max-sm:py-4">
               {messages.length === 0 ? <EmptyChat /> : null}
               {notesAfter(0)}
               {messages.map((message, index) => [
@@ -147,13 +166,14 @@ export default function ChatPage() {
               <div ref={bottom} />
             </div>
           </div>
-          <div className="px-6 pb-5">
+          <div className="px-6 pb-5 max-sm:px-3 max-sm:pb-3">
             <div className="mx-auto max-w-[760px]">
               {quota ? <QuotaBanner /> : null}
               {messages.length === 0 ? (
-                <div className="mb-3 flex flex-wrap gap-2" aria-label="Example requests">
+                // Phones: one sideways-scrolling row instead of three wrapped rows of 44 px chips.
+                <div className="no-scrollbar mb-3 flex flex-wrap gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto" aria-label="Example requests">
                   {EXAMPLE_PROMPTS.map((prompt) => (
-                    <button key={prompt} type="button" onClick={() => send(prompt)} className="rounded-full border border-line bg-surface px-3 py-1.5 text-sm hover:border-paprika-dark hover:text-paprika-dark">
+                    <button key={prompt} type="button" onClick={() => send(prompt)} className="rounded-full border border-line bg-surface px-3 py-1.5 text-sm hover:border-paprika-dark hover:text-paprika-dark max-sm:shrink-0 max-sm:whitespace-nowrap">
                       {prompt}
                     </button>
                   ))}
@@ -163,13 +183,13 @@ export default function ChatPage() {
               <p className="mt-2 text-center text-xs text-ink-muted">Every tool call is checked by the server: diet, allergens, open status, delivery area and your confirmation.</p>
             </div>
           </div>
+          <CartBar cart={cart} activeOrder={activeOrder} onOpen={() => setSheetOpen(true)} />
         </section>
         <aside aria-label="Cart and orders" className="hidden min-h-0 flex-col gap-4 overflow-y-auto border-l border-line bg-cream p-4 lg:flex">
-          <CartPanel cart={cart} onChanged={refreshCart} />
-          <ActiveOrder order={activeOrder} />
-          <YourUsual usual={usual} />
+          {desktop ? panels : null}
         </aside>
       </main>
+      <CartSheet open={sheetOpen && !desktop} onClose={closeSheet}>{panels}</CartSheet>
     </ChatActionsContext.Provider>
   );
 }

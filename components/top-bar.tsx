@@ -1,5 +1,6 @@
 "use client";
 // UI_GUIDE.md §3: top bar (64 px) with nav, city switch and account menu.
+// §9: below 640 px the logo is the glyph only and the city switch moves into the account menu.
 import { ChevronDown, LogOut, MapPin, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -19,7 +20,7 @@ function initials(name: string | null, email: string | null): string {
   return source.split(/\s+/).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
 }
 
-function CitySwitch() {
+function CitySwitch({ className = "" }: { className?: string }) {
   const profile = useProfile();
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -32,7 +33,8 @@ function CitySwitch() {
     router.refresh();
   }
   return (
-    <label className="relative inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-1.5 pl-3 pr-8 text-sm font-medium" title="Delivery city. Changing it moves your address to the city centre.">
+    // max-lg:py-0: on touch screens the select itself is 44 px tall (globals.css), so the pill is too.
+    <label className={`relative inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-1.5 pl-3 pr-8 text-sm font-medium max-lg:py-0 ${className}`} title="Delivery city. Changing it moves your address to the city centre.">
       <MapPin aria-hidden className="size-4 text-paprika" />
       <span className="sr-only">Delivery city</span>
       <select
@@ -70,7 +72,10 @@ function AccountMenu() {
           <div className="truncate font-semibold">{profile.name ?? "Signed in"}</div>
           <div className="truncate text-ink-muted">{profile.email}</div>
         </div>
-        <Link href="/profile" className="flex items-center gap-2 rounded-[8px] px-3 py-2 text-sm hover:bg-trace-bg">
+        <div className="px-2 pb-2 sm:hidden">
+          <CitySwitch className="w-full" />
+        </div>
+        <Link href="/profile" className="flex items-center gap-2 rounded-[8px] px-3 py-2 text-sm hover:bg-trace-bg max-lg:min-h-11">
           <User aria-hidden className="size-4" /> Profile and MCP access
         </Link>
         <button onClick={logout} className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2 text-left text-sm hover:bg-trace-bg">
@@ -85,9 +90,9 @@ export function TopBar() {
   const pathname = usePathname();
   return (
     <header className="sticky top-0 z-20 h-16 border-b border-line bg-surface">
-      <div className="flex h-full items-center gap-8 px-6">
-        <Link href="/" aria-label="Twiggy Genie home">
-          <Logo />
+      <div className="flex h-full items-center gap-8 px-6 max-sm:gap-3 max-sm:px-4">
+        <Link href="/" aria-label="Twiggy Genie home" className="max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center">
+          <Logo compact />
         </Link>
         <nav aria-label="Main" className="flex items-center gap-1">
           {NAV.map((item) => {
@@ -97,7 +102,7 @@ export function TopBar() {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`rounded-full px-3.5 py-1.5 text-sm font-medium ${active ? "bg-ink text-white" : "text-ink-muted hover:bg-trace-bg hover:text-ink"}`}
+                className={`rounded-full px-3.5 py-1.5 text-sm font-medium max-lg:inline-flex max-lg:min-h-11 max-lg:items-center max-sm:px-3 ${active ? "bg-ink text-white" : "text-ink-muted hover:bg-trace-bg hover:text-ink"}`}
               >
                 {item.label}
               </Link>
@@ -105,7 +110,7 @@ export function TopBar() {
           })}
         </nav>
         <div className="ml-auto flex items-center gap-3">
-          <CitySwitch />
+          <CitySwitch className="max-sm:hidden" />
           <AccountMenu />
         </div>
       </div>

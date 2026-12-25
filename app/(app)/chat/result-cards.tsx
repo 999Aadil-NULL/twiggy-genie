@@ -81,7 +81,7 @@ export function DishCard({ dish, restaurant }: { dish: DishData; restaurant: Res
 
 export function RestaurantRow({ restaurant }: { restaurant: RestaurantData }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3 max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1">
       <h3 className="truncate text-[15px] font-semibold" title={restaurant.name}>{restaurant.name}</h3>
       <span className="truncate text-sm text-ink-muted" title={restaurant.cuisine}>{restaurant.cuisine}</span>
       <span className="inline-flex items-center gap-0.5 text-sm"><Star aria-hidden className="size-3.5 fill-turmeric text-turmeric" /> {restaurant.rating.toFixed(1)}</span>
@@ -105,7 +105,7 @@ export function SearchResults({ data }: { data: any }) {
         return (
           <div key={r.restaurant_id} className="flex flex-col gap-2">
             <RestaurantRow restaurant={restaurant} />
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2 max-sm:grid-cols-1">
               {r.matching_dishes.map((dish: DishData) => (
                 <DishCard key={dish.dish_id} dish={dish} restaurant={restaurant} />
               ))}
@@ -125,7 +125,7 @@ export function MenuResults({ data }: { data: any }) {
     <div className="mt-3 flex flex-col gap-2">
       <RestaurantRow restaurant={restaurant} />
       {orderable.length > 0 ? (
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-2 max-sm:grid-cols-1">
           {orderable.slice(0, MAX_MENU_DISHES).map((dish: DishData) => (
             <DishCard key={dish.dish_id} dish={dish} restaurant={restaurant} />
           ))}

@@ -61,7 +61,8 @@ export function MessageView({ message, latest, streaming, turnMs, placedOrders, 
 
   return (
     <div className="flex gap-3">
-      <GenieGlyph size="sm" />
+      {/* Phones: no avatar, so the reply and the preview card use the full width. */}
+      <span className="flex shrink-0 self-start max-sm:hidden"><GenieGlyph size="sm" /></span>
       <div className="min-w-0 flex-1 rounded-[16px] rounded-tl-[6px] border border-line bg-surface px-4 py-3 shadow-soft">
         {text ? <p className="whitespace-pre-wrap">{text}</p> : streaming ? <TypingDots /> : null}
         {shown?.toolName === "search_restaurants" ? <SearchResults data={data} /> : null}

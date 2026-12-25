@@ -69,6 +69,30 @@
   }
 }
 
+/* UI_GUIDE.md §9: below 1024 px (touch screens) every control is at least 44 px tall, and icon
+   buttons 44 px wide. Links are not covered here (an inline link can't take a min-height);
+   they get max-lg:min-h-11 where they are drawn. Desktop (>= 1024) is unchanged. */
+@media (max-width: 1023.98px) {
+  button,
+  select,
+  summary,
+  textarea,
+  input:not([type="checkbox"], [type="radio"], [type="hidden"], .sr-only) {
+    min-height: 44px;
+  }
+  button,
+  summary {
+    min-width: 44px;
+  }
+  /* Horizontal chip rows scroll without a visible scrollbar. */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @keyframes genie-dot {
   0%,
   80%,

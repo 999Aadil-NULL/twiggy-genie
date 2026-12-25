@@ -58,7 +58,7 @@ const ASSISTANT: GenieMessage = {
 function render(message: GenieMessage, options: { latest?: boolean; busy?: boolean; placed?: Map<string, string>; send?: (t: string) => void; limit?: number | null } = {}) {
   return renderToStaticMarkup(
     <ProfileProvider profile={PROFILE}>
-      <ChatActionsContext.Provider value={{ send: options.send ?? (() => {}), busy: options.busy ?? false, refreshCart: () => {}, note: () => {} }}>
+      <ChatActionsContext.Provider value={{ send: options.send ?? (() => {}), busy: options.busy ?? false, refreshCart: () => {}, note: () => {}, openCart: () => {} }}>
         <MessageView message={message} latest={options.latest ?? true} streaming={false} turnMs={1400} placedOrders={options.placed ?? new Map()} limit={options.limit ?? null} />
       </ChatActionsContext.Provider>
     </ProfileProvider>,

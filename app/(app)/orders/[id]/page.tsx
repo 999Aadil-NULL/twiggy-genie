@@ -39,7 +39,7 @@ export default function OrderDetailPage() {
 
   if (missing) {
     return (
-      <main className="mx-auto max-w-[960px] px-6 py-8">
+      <main className="mx-auto max-w-[960px] px-6 py-8 max-sm:px-4 max-sm:py-6">
         <p className="text-ink-muted">No such order on your account.</p>
         <Link href="/orders" className={`${button.ghost} mt-4`}>Back to orders</Link>
       </main>
@@ -47,7 +47,7 @@ export default function OrderDetailPage() {
   }
   if (!order) {
     return (
-      <main className="mx-auto flex max-w-[960px] flex-col gap-4 px-6 py-8">
+      <main className="mx-auto flex max-w-[960px] flex-col gap-4 px-6 py-8 max-sm:px-4 max-sm:py-6">
         <Skeleton className="h-8 w-1/3" />
         <Skeleton className="h-[140px] w-full rounded-[16px]" />
         <Skeleton className="h-[200px] w-full rounded-[16px]" />
@@ -62,7 +62,7 @@ export default function OrderDetailPage() {
   const final = status === "DELIVERED" || status === "CANCELLED";
 
   return (
-    <main className="mx-auto max-w-[960px] px-6 py-8">
+    <main className="mx-auto max-w-[960px] px-6 py-8 max-sm:px-4 max-sm:py-6">
       <Link href="/orders" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-ink-muted hover:text-ink">
         <ArrowLeft aria-hidden className="size-4" /> All orders
       </Link>

@@ -9,9 +9,10 @@ export type ChatActions = {
   busy: boolean;
   refreshCart: () => void;
   note: (text: string, tone: NoteTone) => void;
+  openCart: () => void; // "Edit cart": focus the sidebar cart, or open the bottom sheet on mobile
 };
 
 export type NoteTone = "ok" | "blocked";
 
-export const ChatActionsContext = createContext<ChatActions>({ send: () => {}, busy: false, refreshCart: () => {}, note: () => {} });
+export const ChatActionsContext = createContext<ChatActions>({ send: () => {}, busy: false, refreshCart: () => {}, note: () => {}, openCart: () => {} });
 export const useChatActions = () => useContext(ChatActionsContext);

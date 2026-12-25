@@ -3,6 +3,7 @@
 // args, result, time and LLM provider; guardrail refusals are shown as BLOCKED rows.
 import { Check, ChevronDown, ChevronRight, Copy, LoaderCircle, Settings, ShieldX, TriangleExclamationPoint } from "lucide-react";
 import { useState } from "react";
+import { PHONE_QUERY, useMediaQuery } from "@/components/use-media-query";
 import type { TraceRow } from "./trace-model";
 import { shortArgs, traceSummary } from "./trace-model";
 
@@ -42,12 +43,13 @@ function Row({ row, showProvider }: { row: TraceRow; showProvider: boolean }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="grid w-full grid-cols-[16px_16px_minmax(0,150px)_minmax(0,1fr)_minmax(0,220px)_44px] items-center gap-2 px-3 py-1.5 text-left font-mono text-[12.5px] text-trace-ink hover:bg-black/[0.03]"
+        className="grid w-full grid-cols-[16px_16px_minmax(0,150px)_minmax(0,1fr)_minmax(0,220px)_44px] items-center max-sm:grid-cols-[16px_16px_minmax(0,1fr)_minmax(0,45%)_40px] gap-2 px-3 py-1.5 text-left font-mono text-[12.5px] text-trace-ink hover:bg-black/[0.03]"
       >
         {open ? <ChevronDown aria-hidden className="size-3.5 text-ink-muted" /> : <ChevronRight aria-hidden className="size-3.5 text-ink-muted" />}
         <RowIcon state={row.state} />
         <span className="truncate font-medium">{row.toolName}</span>
-        <span className="truncate text-ink-muted" title={shortArgs(row.input)}>{shortArgs(row.input)}</span>
+        {/* Phones: no args column (the full args are in the expanded JSON). */}
+        <span className="truncate text-ink-muted max-sm:hidden" title={shortArgs(row.input)}>{shortArgs(row.input)}</span>
         <span title={row.summary} className={`truncate text-right ${blocked ? "font-medium text-nonveg" : row.state === "error" ? "text-[#8a560a]" : ""}`}>{row.summary}</span>
         <span className="text-right text-ink-muted">{row.ms !== null ? `${row.ms}ms` : ""}</span>
       </button>
@@ -82,7 +84,9 @@ type Props = {
 
 export function ToolTrace({ rows, policy, turnMs, providers, retries = [], defaultOpen }: Props) {
   const [override, setOverride] = useState<boolean | null>(null);
-  const open = override ?? defaultOpen;
+  // §9: collapsed by default on phones, where the trace would push the reply off screen.
+  const phone = useMediaQuery(PHONE_QUERY, false);
+  const open = override ?? (defaultOpen && !phone);
   const summary = traceSummary(rows);
   const time = turnMs ?? summary.toolMs;
   return (
