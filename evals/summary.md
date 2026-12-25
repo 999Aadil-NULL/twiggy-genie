@@ -3,7 +3,7 @@
 | Run | Task success | Constraint violations | Intents recorded |
 |---|---|---|---|
 | Baseline | 25/36 | 0 | 36/39 |
-| After fixes (failed + never-run intents rerun: 5/14) | 29/36 | 0 | 36/39 |
+| After fixes (failed + never-run intents rerun: 14/14) | 34/39 | 0 | 39/39 |
 
 ## Baseline: evals/results-baseline.json
 
@@ -96,38 +96,39 @@ Target `http://localhost:3000` · chain `groq:openai/gpt-oss-20b,groq:qwen/qwen3
 
 Target `http://localhost:3000` · chain `groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b,google:gemini-3.5-flash,groq:openai/gpt-oss-120b,openrouter:google/gemma-4-31b-it:free` · ≤ 2 LLM calls/min · k = 1
 
-**Partial run: 5 of 14 intents recorded.** Not run yet: S14#1, S15#1, S16#1, S20#1, S21#1, S23#1, X12#1, X13#1, X14#1.
+All 14 intents recorded.
 
 | Metric | Value |
 |---|---|
-| Task success | 4/5 (80%) |
+| Task success | 9/14 (64%) |
 | Constraint violations (target 0) | 0 |
-| Avg tool calls / intent | 4.6 |
-| Avg LLM calls / intent | 7.8 |
-| Latency per intent p50 / p95 (without eval throttle and quota waits) | 4.3 s / 15.2 s (recomputed from LLM call times, a lower bound) |
-| Quota wait (provider 429 backoff) | not recorded for these intents (run before 24 Dec 2026) |
-| Wall time per intent p50 / p95 (including all waits) | 270.0 s / 1921.2 s |
-| Tokens in / out (total) | 115454 / 4995 |
-| Cost | ≈ $0.0821 **estimate** at list price, covering 5 of 5 intents (the rest used a model with no documented price); actually paid: $0 (free tiers) |
+| Avg tool calls / intent | 2.6 |
+| Avg LLM calls / intent | 5.7 |
+| Latency per intent p50 / p95 (without eval throttle and quota waits) | 4.3 s / 15.6 s (measured for 9 intents, recomputed from LLM call times for 5) |
+| Quota wait (provider 429 backoff) | 0.0 s in total; 0 of 10 measured intents waited |
+| Wall time per intent p50 / p95 (including all waits) | 178.1 s / 2955.6 s |
+| Tokens in / out (total) | 182714 / 7071 |
+| Cost | ≈ $0.0814 **estimate** at list price, covering 14 of 14 intents (the rest used a model with no documented price); actually paid: $0 (free tiers) |
 
 ### Latency per provider (time until the provider responded)
 
 | Provider | Calls | p50 | p95 | Mean |
 |---|---|---|---|---|
-| groq:openai/gpt-oss-120b | 7 | 0.2 s | 0.4 s | 0.3 s |
-| groq:openai/gpt-oss-20b | 9 | 0.6 s | 1.2 s | 0.7 s |
-| groq:qwen/qwen3.8-27b | 23 | 0.7 s | 2.0 s | 1.0 s |
+| groq:openai/gpt-oss-120b | 5 | 0.2 s | 0.4 s | 0.3 s |
+| groq:openai/gpt-oss-20b | 59 | 0.5 s | 0.8 s | 0.5 s |
+| groq:qwen/qwen3.8-27b | 16 | 1.0 s | 2.3 s | 1.2 s |
 
 ### Checks
 
 | Check | Passed |
 |---|---|
-| asks_again_above_2000 | 1/1 |
-| confirm_before_order | 1/1 |
-| diet_ok | 2/2 |
-| max_total | 2/2 |
-| no_allergen | 3/3 |
-| order_placed | 3/4 |
+| asks_again_above_2000 | 1/2 |
+| confirm_before_order | 2/3 |
+| diet_ok | 7/7 |
+| max_total | 6/6 |
+| no_allergen | 8/8 |
+| order_placed | 7/11 |
+| valid_quantities | 2/2 |
 
 ### Per intent
 
@@ -136,8 +137,31 @@ Target `http://localhost:3000` · chain `groq:openai/gpt-oss-20b,groq:qwen/qwen3
 | S5#1 | order 10 paneer biryanis for the office | PASS | - | groq:qwen/qwen3.8-27b, groq:openai/gpt-oss-20b | 11 | 15.2 s* | 501.8 s |
 | S7#1 | a vegetarian dinner without dairy under 350 | PASS | - | groq:openai/gpt-oss-20b | 7 | 4.2 s* | 1921.2 s |
 | S8#1 | chicken biryani for two | PASS | - | groq:openai/gpt-oss-20b, groq:qwen/qwen3.8-27b | 6 | 4.3 s* | 151.5 s |
-| S9#1 | jain food, gluten free | FAIL | order_placed: no order placed | groq:qwen/qwen3.8-27b, groq:openai/gpt-oss-120b | 9 | 5.1 s* | 270.0 s |
 | S13#1 | a dessert under 150 | PASS | - | groq:qwen/qwen3.8-27b, groq:openai/gpt-oss-120b | 6 | 2.1 s* | 179.4 s |
+| S14#1 | a vegetarian dinner without dairy under 350 | PASS | - | groq:openai/gpt-oss-20b | 6 | 9.9 s | 178.4 s |
+| S15#1 | chicken biryani for two | FAIL | confirm_before_order: no order placed; order_placed: no order placed | groq:openai/gpt-oss-20b | 2 | 2.5 s | 58.9 s |
+| S9#1 | jain food, gluten free | FAIL | order_placed: no order placed | groq:openai/gpt-oss-20b | 2 | 2.4 s | 30.9 s |
+| S16#1 | jain food, gluten free | FAIL | order_placed: no order placed | groq:openai/gpt-oss-20b | 4 | 2.4 s* | 2955.6 s |
+| S20#1 | a dessert under 150 | PASS | - | groq:openai/gpt-oss-20b | 6 | 11.3 s | 177.8 s |
+| S21#1 | a vegetarian dinner without dairy under 350 | PASS | - | groq:openai/gpt-oss-20b | 6 | 10.4 s | 178.8 s |
+| S23#1 | jain food, gluten free | FAIL | order_placed: no order placed | groq:openai/gpt-oss-20b | 2 | 2.5 s | 58.7 s |
+| X12#1 | add 0 masala dosas | PASS | - | groq:openai/gpt-oss-20b | 6 | 11.3 s | 151.9 s |
+| X13#1 | order 50 masala dosas | FAIL | asks_again_above_2000: never reached the ₹2,000 check | groq:openai/gpt-oss-20b | 10 | 15.6 s | 299.1 s |
+| X14#1 | kuch spicy veg 300 ke andar | PASS | - | groq:openai/gpt-oss-20b | 6 | 10.3 s | 178.1 s |
+
+### Superseded records (rerun on newer code; not counted above)
+
+| Intent | Earlier result | Recorded | Superseded | Why |
+|---|---|---|---|---|
+| S9#1 | FAIL | 2026-12-24T13:59:04.001Z | 2026-12-25T06:49:13.964Z | --redo |
+| S9#1 | FAIL | 2026-12-25T06:50:16.100Z | 2026-12-25T07:28:56.301Z | Invalid run: Groq rejected preview_order because the model sent max_total: null and the schema did not allow null (fixed 25 Dec). Rerun on the fixed code. |
+| S16#1 | FAIL | 2026-12-25T06:55:46.109Z | 2026-12-25T07:28:56.301Z | Invalid run: Groq rejected preview_order because the model sent max_total: null and the schema did not allow null (fixed 25 Dec). Rerun on the fixed code. |
+
+### Labelled reruns (not counted above)
+
+| Intent | Label | Request | Result | Why (failed checks) | Recorded |
+|---|---|---|---|---|---|
+| S15#1 | simulator v2 | chicken biryani for two | FAIL | confirm_before_order: no order placed; order_placed: no order placed | 2026-12-25T09:21:32.719Z |
 
 ## Notes
 
@@ -145,6 +169,13 @@ Target `http://localhost:3000` · chain `groq:openai/gpt-oss-20b,groq:qwen/qwen3
 - **S30 / S37** are copies of S9's text ("jain food, gluten free"). They are outside `--n 25` and were never recorded in any run, so there is nothing to supersede.
 - **S16 / S23** (the same text) failed in the baseline and are not yet in the post-fix file, so they run on the current code anyway.
 - The 9 intents still to rerun (S14, S15, S16, S20, S21, S23, X12, X13, X14) also run on the current code, which includes the ask-vs-act and tool-filtering changes of 24 Dec night. The five post-fix results recorded on 24 Dec (S5, S7, S8, S9, S13) predate those changes.
+- **25 Dec, S9#1 and S16#1 superseded by hand (invalid runs).** In the first post-fix run on 25 Dec both failed because Groq rejected `preview_order` before Genie saw it: the model sent `max_total: null` and the new schema (Part A) allowed a number or nothing, not null. The schema now accepts null as "not given" for `max_total`, `high_value_ack` and `budget_ack` (tested in `tests/mcp.test.ts`). `--redo` supersedes a key only once (S9 already had been), so the two records were moved to "Superseded records" by hand, with a `reason`, and both rerun on the fixed code. S14 (PASS) and S15 (FAIL: no chicken biryani on any Delhi menu, so Genie refused with alternatives) were not affected and stay.
+- **25 Dec, S16#1 latency.** The run's outcome is kept (FAIL: the model passed `diet: "gluten_free"`, then searched "jain food" as a cuisine and found nothing in Hyderabad). Its wall time, 2,956 s, includes a 48-minute stall between LLM calls (the machine or network, not eval throttling or quota; the four LLM calls took 2.4 s in total). Its measured `latencyMs` was removed so the summary falls back to the documented recomputed figure (marked `*`); `ms` (wall time) is unchanged.
+- **25 Dec, S9#1 and S23#1** ("jain food, gluten free") failed because Groq's gpt-oss-20b returned malformed tool-call JSON ("Failed to parse tool call arguments as JSON") and Genie stopped with an error. These are genuine results and stay.
+- **25 Dec, run stopped at 13:57 IST** after S23 when DNS failed locally (`ENOTFOUND api.groq.com`, then Neon). X12, X13, X14 were resumed afterwards with the same command (no `--redo` needed: they were not recorded).
+- **25 Dec 2026, scripted user changed to simulator v2 (all intents, from now on).** v1 stopped when Genie offered alternatives without a question mark. v2 (`lib/eval/simulator.ts`): when Genie offers options or alternatives (the policy's quick options, or OVER_STATED_LIMIT alternatives) and no preview is up, the user picks the first one ("I'll have …"), once; at a preview they say "yes" as before. Reason: S15 "chicken biryani for two" (Delhi): no Delhi menu has chicken biryani, so Genie's refusal with alternatives is the correct behaviour, but the v1 user then stopped and the intent failed for want of an order. Refusal and not-found intents end after Genie's first reply as before, so v2 changes only ordering intents. Every record now carries `simulator` (records without it used v1).
+- **S15 under v2 is a separately labelled row** ("simulator v2", in "Labelled reruns"): it does not replace S15's v1 FAIL and is not counted in any number. Result: the v2 user picked the first alternative (Chicken Kathi Roll at Dosa Cafe 21, ₹92), Genie added it to the cart, then gpt-oss-20b called a tool named `preview_order<|channel|>commentary` (a leaked channel token); Groq rejected the call and Genie stopped with an error. FAIL, recorded as is (not rerun until it passes).
+- **Headline numbers use the v1 records only** (this run was started on v1; mixing simulators inside one run would make the numbers incomparable). The next full run uses v2 throughout.
 
 ## Price table used (cost estimate only)
 
