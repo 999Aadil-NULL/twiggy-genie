@@ -6,14 +6,15 @@ import { ConstraintBar } from "@/components/constraint-bar";
 import { ProfileProvider } from "@/components/profile-context";
 import { TopBar } from "@/components/top-bar";
 import { currentUserId } from "@/lib/auth/server-session";
+import { spentToday } from "@/lib/commerce/orders";
 import { getProfile } from "@/lib/commerce/profile";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const userId = await currentUserId();
   if (!userId) redirect("/login");
-  const profile = await getProfile(userId);
+  const [profile, spent] = await Promise.all([getProfile(userId), spentToday(userId)]);
   return (
-    <ProfileProvider profile={profile}>
+    <ProfileProvider profile={profile} spentToday={spent}>
       <TopBar />
       <ConstraintBar />
       {children}

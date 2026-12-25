@@ -396,6 +396,20 @@ describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", as
     expect((await ordersService.listOrders(a.userId)).orders.map((o) => o.order_id)).toEqual([a.orderId]);
   });
 
+  it("spentToday sums today's non-cancelled orders (IST day), only the user's own", async () => {
+    const kept = await placedOrder();
+    const userId = kept.userId;
+    // A second order today, then cancelled: not counted.
+    await cart.addToCart(userId, { dish_id: "D0001" });
+    const second = await ordersService.previewOrder(userId);
+    const cancelled = await ordersService.placeOrder(userId, { confirmation_id: second.confirmation_id });
+    await ordersService.cancelOrder(userId, { order_id: cancelled.order_id });
+    expect(await ordersService.spentToday(userId)).toBe(343);
+    expect(await ordersService.spentToday(await newUser())).toBe(0);
+    // Tomorrow (IST) nothing from today counts.
+    expect(await ordersService.spentToday(userId, new Date(Date.now() + 24 * 60 * 60_000))).toBe(0);
+  });
+
   it("latestOrderSummary returns only the user's own newest order (Genie's live state)", async () => {
     const a = await placedOrder();
     const b = await newUser();

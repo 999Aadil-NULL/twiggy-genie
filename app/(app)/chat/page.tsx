@@ -3,6 +3,7 @@
 // Below 1024 px (§9) the sidebar is a bottom sheet behind a cart summary bar.
 import { Check, Info, ShieldX } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GenieGlyph } from "@/components/ui";
 import { DESKTOP_QUERY, useMediaQuery } from "@/components/use-media-query";
@@ -12,7 +13,7 @@ import { ChatActionsContext, type NoteTone } from "./chat-actions";
 import { Composer, EXAMPLE_PROMPTS } from "./composer";
 import { MessageView, TypingDots } from "./message-view";
 import { ActiveOrder, CartPanel, YourUsual, type Cart, type OrderRow } from "./sidebar";
-import { isQuotaMessage, limitsByMessage, placedOrders } from "./trace-model";
+import { isQuotaMessage, limitsByMessage, orderChanges, placedOrders } from "./trace-model";
 import { useGenieChat } from "./use-genie-chat";
 
 const FINAL = new Set(["DELIVERED", "CANCELLED"]);
@@ -99,6 +100,14 @@ export default function ChatPage() {
   useEffect(() => {
     if (finishedTools > 0) refreshCart();
   }, [finishedTools, refreshCart]);
+
+  // An order placed or cancelled in chat changes "Spent today" in the constraint bar, which the
+  // server layout computes: re-render it (client state is kept).
+  const router = useRouter();
+  const changedOrders = orderChanges(messages);
+  useEffect(() => {
+    if (changedOrders > 0) router.refresh();
+  }, [changedOrders, router]);
 
   const placed = useMemo(() => placedOrders(messages), [messages]);
   const limits = useMemo(() => limitsByMessage(messages), [messages]);
