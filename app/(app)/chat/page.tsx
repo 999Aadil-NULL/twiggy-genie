@@ -15,6 +15,8 @@ import { MessageView, TypingDots } from "./message-view";
 import { ActiveOrder, CartPanel, YourUsual, type Cart, type OrderRow } from "./sidebar";
 import { isQuotaMessage, limitsByMessage, orderChanges, placedOrders } from "./trace-model";
 import { useGenieChat } from "./use-genie-chat";
+import { useSpeechOutput } from "./use-voice";
+import { speakableText } from "@/lib/ui/voice";
 
 const FINAL = new Set(["DELIVERED", "CANCELLED"]);
 
@@ -85,6 +87,17 @@ export default function ChatPage() {
   }, [refreshCart, refreshOrders]);
 
   const { messages, busy, error, turnMs, send, retry, loading, restored, newChat } = useGenieChat(onTurnEnd);
+  // Voice bonus: read each new reply aloud when the switch is on (its words only, never the trace).
+  // Only a turn that just finished speaks; a restored chat stays silent.
+  const speaker = useSpeechOutput();
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    const finished = wasBusy.current && !busy;
+    wasBusy.current = busy;
+    const last = messages.at(-1);
+    if (finished && speaker.enabled && last?.role === "assistant") speaker.speak(speakableText(last.parts));
+  }, [busy, messages, speaker]);
+
   const startNewChat = useCallback(async () => {
     await newChat();
     setNotes([]);
@@ -201,7 +214,7 @@ export default function ChatPage() {
                   </button>
                 </div>
               ) : null}
-              <Composer onSend={send} disabled={busy} />
+              <Composer onSend={send} disabled={busy} speaker={speaker} />
               <p className="mt-2 text-center text-xs text-ink-muted">Every tool call is checked by the server: diet, allergens, open status, delivery area and your confirmation.</p>
             </div>
           </div>
