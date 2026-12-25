@@ -3,13 +3,19 @@
 // where the server holds an over-limit preview (OVER_STATED_LIMIT, lib/commerce/orders.ts).
 import { afterAll, describe, expect, it } from "vitest";
 import type { GenieMessage } from "../lib/agent/genie";
-import { answeredPreview, budgetAckGiven, orderQuantity, waivesLimit, withBudgetAck, withOrderQuantity, withStatedLimit } from "../lib/agent/order-checks";
+import { answeredPreview, budgetAckGiven, orderQuantity, waivesLimit, withBudgetAck, withOrderQuantity, withStatedConstraints, withStatedLimit } from "../lib/agent/order-checks";
 import { scriptedLlm, type ScriptedTurn } from "./helpers/scripted-llm";
 
 function fakeTools() {
   const calls: { name: string; args: any }[] = [];
   const tool = (name: string) => ({ execute: async (args: any, _options?: unknown) => (calls.push({ name, args }), { isError: false, structuredContent: { ok: name } }) });
-  return { calls, tools: { add_to_cart: tool("add_to_cart"), preview_order: tool("preview_order"), view_cart: tool("view_cart"), place_order: tool("place_order") } };
+  return {
+    calls,
+    tools: {
+      add_to_cart: tool("add_to_cart"), preview_order: tool("preview_order"), view_cart: tool("view_cart"), place_order: tool("place_order"),
+      search_restaurants: tool("search_restaurants"), get_menu: tool("get_menu"),
+    },
+  };
 }
 
 describe("order checks (unit)", () => {
@@ -24,6 +30,26 @@ describe("order checks (unit)", () => {
     const { calls, tools } = fakeTools();
     await withOrderQuantity(tools, 1).add_to_cart.execute({ dish_id: "D0008", quantity: 2 }, {});
     expect(calls).toEqual([{ name: "add_to_cart", args: { dish_id: "D0008", quantity: 1 } }]);
+  });
+
+  it("search and menu always carry the stated diet (the stricter one) and allergens; add_to_cart the allergens (eval X16)", async () => {
+    const { calls, tools } = fakeTools();
+    const stated = withStatedConstraints(tools, { diet: "veg", extraAllergens: ["peanut"] });
+    await stated.search_restaurants.execute({ query: "non-veg", diet: "non-veg" }, {});
+    await stated.search_restaurants.execute({ diet: "jain", extra_allergens: ["dairy"] }, {});
+    await stated.get_menu.execute({ restaurant_id: "R073" }, {});
+    await stated.add_to_cart.execute({ dish_id: "D1802", quantity: 1 }, {});
+    expect(calls).toEqual([
+      { name: "search_restaurants", args: { query: "non-veg", diet: "veg", extra_allergens: ["peanut"] } },
+      { name: "search_restaurants", args: { diet: "jain", extra_allergens: ["dairy", "peanut"] } },
+      { name: "get_menu", args: { restaurant_id: "R073", diet: "veg", extra_allergens: ["peanut"] } },
+      { name: "add_to_cart", args: { dish_id: "D1802", quantity: 1, extra_allergens: ["peanut"] } },
+    ]);
+  });
+
+  it("nothing stated: the tools are passed through unchanged", () => {
+    const { tools } = fakeTools();
+    expect(withStatedConstraints(tools, { diet: null, extraAllergens: [] })).toBe(tools);
   });
 
   it("preview_order gets the stated limit as max_total; without one, a model-invented max_total is dropped", async () => {

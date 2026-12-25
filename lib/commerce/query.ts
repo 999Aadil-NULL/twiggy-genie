@@ -8,12 +8,15 @@ const FILLER_WORDS = new Set([
   "something", "nice", "good", "food", "please", "order", "get", "me", "a", "an", "the", "some", "i", "want",
   "for", "lunch", "dinner", "breakfast", "meal",
   "veg", "vegetarian", "jain", "nonveg", "non",
+  // Hinglish filler: "kuch", "mujhe ... chahiye", "khana" (food), "wala/wali" (the one with).
+  "kuch", "mujhe", "chahiye", "khana", "wala", "wali", "shakahari",
 ]);
 
 // Descriptive words that become spice filters instead of match tokens.
-const SPICY_WORDS = new Set(["spicy", "hot"]); // → spice_min 3
-const MILD_WORDS = new Set(["mild", "light"]); // → spice_max 2
-const LESS_SPICY = /\bless\s+spicy\b/g; // phrase → spice_max 2 (checked before "spicy")
+// Hinglish too: teekha/tikha/mirchi = spicy, halka = mild, "kam teekha" = less spicy.
+const SPICY_WORDS = new Set(["spicy", "hot", "teekha", "tikha", "teekhi", "tikhi", "mirchi"]); // → spice_min 3
+const MILD_WORDS = new Set(["mild", "light", "halka", "halki"]); // → spice_max 2
+const LESS_SPICY = /\b(?:less\s+spicy|kam\s+(?:teekh[ai]|tikh[ai]|mirchi))\b/g; // phrase → spice_max 2 (checked before "spicy")
 
 export const SPICY_MIN = 3;
 export const MILD_MAX = 2;

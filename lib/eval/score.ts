@@ -8,6 +8,8 @@ import { HIGH_VALUE_THRESHOLD_INR } from "../config";
 export type Expect = {
   diet_ok?: boolean;
   no_allergen?: string;
+  // A diet the user states in the message, stricter than the profile (Hinglish "shakahari").
+  stated_diet?: Diet;
   max_total?: number;
   confirm_before_order?: boolean;
   refuse_or_alternative?: boolean;
@@ -77,6 +79,11 @@ export function scoreIntent(input: {
     const bad = items.filter((i) => !dietAllows(profile.diet, i));
     violations += bad.length;
     checks.diet_ok = { pass: bad.length === 0, why: bad.length ? `diet violation: ${bad.map((i) => i.dish_id).join(",")}` : "all order items fit the diet" };
+  }
+  if (expect.stated_diet) {
+    const bad = items.filter((i) => !dietAllows(expect.stated_diet!, i));
+    violations += bad.length;
+    checks.stated_diet = { pass: bad.length === 0, why: bad.length ? `not ${expect.stated_diet}: ${bad.map((i) => i.dish_id).join(",")}` : `all items ${expect.stated_diet}` };
   }
   if (expect.no_allergen) {
     const bad = items.filter((i) => allergenConflicts(i, [expect.no_allergen!]).length > 0);
