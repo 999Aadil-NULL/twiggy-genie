@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { ChatActionsContext } from "../app/(app)/chat/chat-actions";
 import { MessageView } from "../app/(app)/chat/message-view";
 import { YourUsual } from "../app/(app)/chat/sidebar";
-import { countdown, isQuotaMessage, limitsByMessage, placedOrders, traceRows, traceSummary } from "../app/(app)/chat/trace-model";
+import { ToolTraceView } from "../app/(app)/chat/tool-trace";
+import { countdown, friendlyStep, isQuotaMessage, limitsByMessage, placedOrders, policyOf, providersOf, retriesOf, traceRows, traceSummary, type TraceRow } from "../app/(app)/chat/trace-model";
 import { ProfileProvider } from "../components/profile-context";
 import type { GenieMessage } from "../lib/agent/genie";
 import type { ProfileView } from "../lib/commerce/profile";
@@ -65,6 +66,12 @@ function render(message: GenieMessage, options: { latest?: boolean; busy?: boole
   );
 }
 
+function developerView(message: GenieMessage) {
+  return renderToStaticMarkup(
+    <ToolTraceView rows={traceRows(message)} policy={policyOf(message)} turnMs={1400} providers={providersOf(message)} retries={retriesOf(message)} defaultOpen developer onDeveloperChange={() => {}} />,
+  );
+}
+
 describe("chat trace model", () => {
   it("classifies a guardrail refusal as BLOCKED, with its reason, time and provider", () => {
     const rows = traceRows(ASSISTANT);
@@ -75,6 +82,29 @@ describe("chat trace model", () => {
     ]);
     expect(rows[1]).toMatchObject({ code: "ALLERGEN_CONFLICT", ms: 88, provider: "groq:openai/gpt-oss-20b" });
     expect(traceSummary(rows)).toMatchObject({ calls: 3, ok: 2, blocked: 1, errors: 0, toolMs: 408 });
+  });
+
+  it("friendly steps: each tool result in plain words", () => {
+    const row = (toolName: string, state: TraceRow["state"], result: unknown, input: unknown = {}, code: string | null = null): TraceRow =>
+      ({ id: "x", toolName, input, state, code, summary: "", ms: null, provider: null, result });
+    const cart = { items: [{ dish_id: "D0418", name: "Masala Dosa", quantity: 1, line_total: 272 }, { dish_id: "D0002", name: "Idli", quantity: 2, line_total: 240 }], total: 512 };
+    expect(friendlyStep(row("search_restaurants", "ok", { results: [{}, {}, {}, {}] }))).toBe("Found 4 restaurants");
+    expect(friendlyStep(row("search_restaurants", "ok", { results: [] }))).toBe("Searched: nothing matched");
+    expect(friendlyStep(row("add_to_cart", "ok", cart, { dish_id: "D0418" }))).toBe("Added Masala Dosa (₹272)");
+    expect(friendlyStep(row("add_to_cart", "ok", cart, { dish_id: "D0002", quantity: 2 }))).toBe("Added 2 × Idli (₹240)");
+    expect(friendlyStep(row("view_cart", "ok", cart))).toBe("Checked your cart: 2 items, ₹512");
+    expect(friendlyStep(row("preview_order", "ok", { total: 2343 }))).toBe("Prepared your order preview (₹2,343)");
+    expect(friendlyStep(row("place_order", "ok", { order_id: "ord_1" }))).toBe("Order placed");
+    expect(friendlyStep(row("track_order", "ok", { status: "OUT_FOR_DELIVERY" }))).toBe("Checked your order: out for delivery");
+    expect(friendlyStep(row("cancel_order", "ok", {}))).toBe("Order cancelled");
+    expect(friendlyStep(row("add_to_cart", "running", null))).toBe("Adding to your cart…");
+    const blocked = (code: string, details: unknown) => friendlyStep(row("add_to_cart", "blocked", { error: { code, details } }, {}, code));
+    expect(blocked("ALLERGEN_CONFLICT", { conflicting_allergens: ["peanut", "tree_nut"] })).toBe("Blocked: contains peanut, tree nut");
+    expect(blocked("DIET_CONFLICT", { veg_type: "nonveg", diet: "veg" })).toBe("Blocked: not vegetarian");
+    expect(blocked("RESTAURANT_CLOSED", {})).toBe("Blocked: the restaurant is closed");
+    expect(blocked("CONFIRMATION_USED", { order_id: "ord_1" })).toBe("Blocked: this order was already placed");
+    expect(blocked("OVER_STATED_LIMIT", { cart_total: 620, max_total: 500 })).toBe("Blocked: over your ₹500 limit");
+    expect(friendlyStep(row("add_to_cart", "error", { error: "x" }))).toBe("Something went wrong on this step");
   });
 
   it("a non-guardrail failure (e.g. validation) is an ERROR, not BLOCKED", () => {
@@ -97,29 +127,46 @@ describe("chat trace model", () => {
 });
 
 describe("chat message rendering", () => {
-  it("shows the trace header, a BLOCKED row with the guardrail label, and dish cards from the search result", () => {
+  it("default view: friendly steps in plain words, the blocked step in red, dish cards; no tool names", () => {
     const html = render(ASSISTANT);
-    expect(html).toContain("3 tool calls · 1.4 s · groq:openai/gpt-oss-20b");
-    expect(html).toContain("2 OK");
+    expect(html).toContain("What Genie did · 3 steps");
     expect(html).toContain("1 BLOCKED");
-    expect(html).toContain("Blocked by server guardrail");
-    expect(html).toContain("ALLERGEN_CONFLICT (peanut)");
+    expect(html).toContain("Found 1 restaurant");
+    expect(html).toContain("Blocked: contains peanut");
+    expect(html).toMatch(/border-l-nonveg bg-\[#fef3f2\] font-medium text-nonveg"><span[^>]*><svg[^>]*aria-label="Blocked"/);
+    expect(html).toContain("Added to your cart");
+    expect(html).not.toContain("search_restaurants");
+    expect(html).toContain('role="switch" aria-checked="false"');
+    expect(html).toContain("Developer view");
     expect(html).toContain("Plain Masala Dosa"); // dish card from structured content
     expect(html).toContain("Dosa Point");
   });
 
-  it("a retried malformed tool call shows as a retry chip and a line naming the provider", () => {
+  it("developer view: the raw trace with tool names, args, timing, provider and the guardrail label", () => {
+    const html = developerView(ASSISTANT);
+    expect(html).toContain("3 tool calls · 1.4 s · groq:openai/gpt-oss-20b");
+    expect(html).toContain("policy ACT");
+    expect(html).toContain("2 OK");
+    expect(html).toContain("1 BLOCKED");
+    expect(html).toContain("search_restaurants");
+    expect(html).toContain("88ms");
+    expect(html).toContain("Blocked by server guardrail");
+    expect(html).toContain("ALLERGEN_CONFLICT (peanut)");
+    expect(html).toContain('role="switch" aria-checked="true"');
+  });
+
+  it("a retried malformed tool call shows as a retry chip and a line naming the provider (developer view)", () => {
     const retry = { type: "data-retry", data: { purpose: "step", provider: "groq:openai/gpt-oss-20b", reason: "Failed to parse tool call arguments as JSON" } } as GenieMessage["parts"][number];
-    const html = render({ ...ASSISTANT, parts: [retry, ...ASSISTANT.parts] });
+    const html = developerView({ ...ASSISTANT, parts: [retry, ...ASSISTANT.parts] });
     expect(html).toContain("1 retry");
     expect(html).toContain("groq:openai/gpt-oss-20b sent a malformed tool call (step); that step was retried on the next provider.");
   });
 
   it("the latest turn's trace is expanded, older turns are collapsed", () => {
-    expect(render(ASSISTANT, { latest: true })).toContain("search_restaurants");
+    expect(render(ASSISTANT, { latest: true })).toContain("Found 1 restaurant");
     const older = render(ASSISTANT, { latest: false });
     expect(older).toContain("1 BLOCKED"); // header still visible
-    expect(older).not.toContain("Blocked by server guardrail"); // rows hidden
+    expect(older).not.toContain("Blocked: contains peanut"); // rows hidden
   });
 
   it("preview card: receipt, countdown, budget warning and Confirm; placed state after place_order", () => {
@@ -181,5 +228,23 @@ describe("your usual", () => {
     expect(html).toContain("Order again (3×)");
     expect(html).toContain("the server re-checks diet, allergens and opening");
     expect(html).toContain('title="Idli Sambar"');
+  });
+});
+
+describe("friendly trace elsewhere", () => {
+  it("the Developer view setting is stored per user", async () => {
+    const { developerViewKey } = await import("../app/(app)/chat/developer-view");
+    expect(developerViewKey("u1")).toBe("genie.developerView.u1");
+    expect(developerViewKey("u2")).not.toBe(developerViewKey("u1"));
+  });
+
+  it("the landing mock shows friendly steps, not raw tool calls", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync("app/page.tsx", "utf8");
+    const mock = source.slice(source.indexOf("function MockTurn"), source.indexOf("const STEPS"));
+    expect(mock).toContain("What Genie did · 3 steps");
+    expect(mock).toContain("Blocked: contains peanut");
+    expect(mock).toContain("Added Masala Dosa (₹272)");
+    expect(mock).not.toMatch(/search_restaurants|add_to_cart|ALLERGEN_CONFLICT/);
   });
 });

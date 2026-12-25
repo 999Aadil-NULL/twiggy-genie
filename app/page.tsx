@@ -26,10 +26,11 @@ async function siteOrigin(): Promise<string> {
 
 // A static, non-interactive chat turn with a visible trace and a blocked allergen row.
 function MockTurn() {
-  const rows = [
-    { ok: true, tool: "search_restaurants", args: '{query:"dosa", max_price:300}', result: "4 restaurants", ms: "320ms" },
-    { ok: false, tool: "add_to_cart", args: '{dish_id:"D0412"}', result: "ALLERGEN_CONFLICT (peanut)", ms: "88ms" },
-    { ok: true, tool: "add_to_cart", args: '{dish_id:"D0418"}', result: "cart ₹272", ms: "91ms" },
+  // The chat's default trace view: friendly steps (the Developer view switch shows raw tool calls).
+  const steps = [
+    { ok: true, text: "Found 4 restaurants" },
+    { ok: false, text: "Blocked: contains peanut" },
+    { ok: true, text: "Added Masala Dosa (₹272)" },
   ];
   return (
     <div aria-hidden className={`${card} flex select-none flex-col gap-4 p-5 max-sm:p-4`}>
@@ -49,25 +50,19 @@ function MockTurn() {
             <Chip tone="eta"><Clock className="size-3" /> 28 min</Chip>
             <span className="font-semibold">₹272</span>
           </div>
-          <div className="mt-3 overflow-hidden rounded-[12px] border border-line bg-trace-bg font-mono text-[12px] text-trace-ink">
+          <div className="mt-3 overflow-hidden rounded-[12px] border border-line bg-trace-bg text-[12px] text-trace-ink">
             <div className="flex items-center gap-2 whitespace-nowrap px-3 py-2">
-              <span className="font-medium">3 steps · 1.4 s</span>
-              <span className="ml-auto rounded-full bg-[#ecf7f0] px-2 py-0.5 text-veg">2 OK</span>
+              <span className="font-medium">What Genie did · 3 steps</span>
               <span className="rounded-full bg-[#fef3f2] px-2 py-0.5 font-semibold text-nonveg">1 BLOCKED</span>
+              <span className="ml-auto flex items-center gap-1.5 text-ink-muted max-sm:hidden">
+                <span className="relative h-4 w-7 rounded-full bg-line"><span className="absolute left-0.5 top-0.5 size-3 rounded-full bg-surface shadow" /></span>
+                Developer view
+              </span>
             </div>
-            {rows.map((row) => (
-              <div key={row.args} className={`border-t border-line ${row.ok ? "border-l-4 border-l-transparent" : "border-l-4 border-l-nonveg bg-[#fef3f2]"}`}>
-                <div className="grid grid-cols-[16px_104px_minmax(0,1fr)_auto] items-center gap-2 px-3 py-1.5 max-sm:grid-cols-[16px_minmax(0,1fr)_minmax(0,1fr)]">
-                  {row.ok ? <Check className="size-4 text-veg" /> : <ShieldX className="size-4 text-nonveg" />}
-                  <span className="truncate font-medium">{row.tool}</span>
-                  <span className="truncate text-ink-muted max-sm:hidden">{row.args}</span>
-                  <span className={`max-sm:truncate max-sm:text-right ${row.ok ? "" : "font-medium text-nonveg"}`}>{row.result}</span>
-                </div>
-                {row.ok ? null : (
-                  <p className="flex items-center gap-1.5 px-3 pb-1.5 pl-[2.6rem] font-sans text-xs font-semibold text-nonveg">
-                    <ShieldX className="size-3.5" /> Blocked: contains peanut
-                  </p>
-                )}
+            {steps.map((step) => (
+              <div key={step.text} className={`flex items-center gap-2 border-t border-line px-3 py-1.5 text-sm ${step.ok ? "border-l-4 border-l-transparent" : "border-l-4 border-l-nonveg bg-[#fef3f2] font-medium text-nonveg"}`}>
+                {step.ok ? <Check className="size-4 shrink-0 text-veg" /> : <ShieldX className="size-4 shrink-0 text-nonveg" />}
+                <span className="min-w-0">{step.text}</span>
               </div>
             ))}
           </div>

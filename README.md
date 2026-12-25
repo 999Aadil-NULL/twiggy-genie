@@ -63,7 +63,7 @@ Header:         Authorization: Bearer tg_YOUR_TOKEN
 
 Then try: `search_restaurants {"query":"dosa"}` → `add_to_cart {"dish_id":"D0001"}` → `preview_order` → `place_order {"confirmation_id":"cf_..."}` → `track_order`. Try to break it: `place_order` without a preview, an unsafe dish, an old confirmation id, or a changed cart.
 
-**3. Try Genie:** sign up at the live URL and open **Chat**. Every reply has a tool trace showing each MCP call, its result and the server's refusals (BLOCKED rows). Nothing is ordered until you press **Confirm** or say yes. The site is installable on phones (PWA).
+**3. Try Genie:** sign up at the live URL and open **Chat**. Every reply shows what Genie did as plain-language steps ("Found 4 restaurants", "Blocked: contains peanut" in red); switch on **Developer view** to see the raw MCP calls with args, JSON results, timing and LLM provider. Nothing is ordered until you press **Confirm** or say yes. The site is installable on phones (PWA).
 
 ---
 
