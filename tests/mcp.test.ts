@@ -128,6 +128,11 @@ describe.skipIf(!process.env.DATABASE_URL)("/mcp route (M4)", async () => {
     expect(byName.place_order.annotations.destructiveHint).toBe(true);
     expect(JSON.stringify(byName.search_restaurants.inputSchema)).toContain("restaurant_name");
     expect(byName.search_restaurants.inputSchema).not.toHaveProperty("properties.user_id");
+    // Optional fields must also allow null: Groq rejects a whole tool call whose args break the
+    // published schema, and models do send max_total: null (eval S9/S16, 25 Dec).
+    for (const [tool, field] of [["preview_order", "max_total"], ["place_order", "high_value_ack"], ["place_order", "budget_ack"]]) {
+      expect(JSON.stringify((byName[tool].inputSchema as any).properties[field])).toContain('"null"');
+    }
   });
 
   it("returns structuredContent and a text summary on success", async () => {

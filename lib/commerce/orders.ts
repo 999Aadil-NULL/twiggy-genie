@@ -26,14 +26,16 @@ import {
 
 export const previewOrderArgsSchema = z.object({
   // The user's own limit for this order, in ₹. It can only hold a preview back, never allow more.
-  max_total: z.number().int().positive().optional(),
+  // null = not given: some models send null for optional fields, and providers such as Groq
+  // reject the whole tool call when the schema doesn't allow it (eval S9/S16, 25 Dec).
+  max_total: z.number().int().positive().nullish(),
 });
 
 export const placeOrderArgsSchema = z.object({
   // Optional in the schema so a missing id gets CONFIRMATION_INVALID with a useful hint.
   confirmation_id: z.string().trim().optional(),
-  high_value_ack: z.boolean().optional(),
-  budget_ack: z.boolean().optional(),
+  high_value_ack: z.boolean().nullish(), // null = not given (only true acknowledges)
+  budget_ack: z.boolean().nullish(),
 });
 export const trackOrderArgsSchema = z.object({ order_id: z.string().trim().optional() }); // default: latest
 export const cancelOrderArgsSchema = z.object({ order_id: z.string().trim().min(1) });
@@ -203,7 +205,7 @@ export async function previewOrder(userId: string, rawArgs: unknown = {}) {
   const lines = toLines(cart);
   const total = totalOf(lines);
   // Checked before a confirmation id exists, so an over-limit cart can't be confirmed.
-  await assertWithinStatedLimit(userId, cart, total, args.max_total);
+  await assertWithinStatedLimit(userId, cart, total, args.max_total ?? undefined);
   const eta = etaOf(lines, restaurant, customer);
   // Above ₹2,000 the order needs a second, explicit acknowledgement (§6.3).
   const requiresHighValueAck = total > HIGH_VALUE_THRESHOLD_INR;
