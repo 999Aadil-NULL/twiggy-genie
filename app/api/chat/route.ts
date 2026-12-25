@@ -5,9 +5,11 @@ import { createUIMessageStreamResponse, safeValidateUIMessages } from "ai";
 import { z } from "zod";
 import { NextResponse, type NextRequest } from "next/server";
 import { requireSession } from "@/lib/auth/context";
+import { createRateLimiter } from "@/lib/auth/rate-limit";
 import { mintToken, revokeToken } from "@/lib/auth/tokens";
 import { runGenie, type GenieMessage } from "@/lib/agent/genie";
-import { handleRoute, readJsonBody, validationError } from "@/lib/commerce/errors";
+import { AppError, handleRoute, readJsonBody, validationError } from "@/lib/commerce/errors";
+import { CHAT_RATE_LIMIT_PER_MIN } from "@/lib/config";
 
 export const maxDuration = 60; // seconds; up to 8 model steps on free tiers
 
@@ -19,6 +21,8 @@ const chatBodySchema = z.object({
     .nullish(),
 });
 
+const isAllowed = createRateLimiter(CHAT_RATE_LIMIT_PER_MIN, 60_000);
+
 function mcpUrl(request: NextRequest): string {
   return new URL("/mcp", process.env.APP_URL ?? request.url).toString();
 }
@@ -26,6 +30,8 @@ function mcpUrl(request: NextRequest): string {
 export function POST(request: NextRequest) {
   return handleRoute(async () => {
     const { userId } = await requireSession(request);
+    // Per user, not per IP: one person scripting turns can't use up the shared free LLM quota.
+    if (!isAllowed(userId)) throw new AppError("RATE_LIMITED", "Too many messages. Wait a minute and try again.", 429);
     const body = chatBodySchema.safeParse(await readJsonBody(request));
     if (!body.success) throw validationError("Send {messages: UIMessage[], action?}.");
     const messages = await safeValidateUIMessages<GenieMessage>({ messages: body.data.messages });
