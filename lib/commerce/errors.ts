@@ -19,6 +19,7 @@ export type ErrorCode =
   | "CONFIRMATION_USED"
   | "CART_CHANGED"
   | "HIGH_VALUE_ACK_REQUIRED"
+  | "OVER_STATED_LIMIT" // 409: preview_order max_total (the user's own limit) exceeded
   | "ORDER_NOT_CANCELLABLE"
   | "OUT_OF_DELIVERY_AREA" // 409: restaurant or city outside the profile city
   | "VALIDATION_ERROR"
@@ -103,6 +104,17 @@ export async function handleRoute(run: () => Promise<NextResponse>): Promise<Nex
 export async function readJsonBody(request: Request): Promise<unknown> {
   try {
     return await request.json();
+  } catch {
+    throw validationError("Request body must be valid JSON.");
+  }
+}
+
+// Same, for routes whose body is optional: an empty body reads as {}.
+export async function readOptionalJsonBody(request: Request): Promise<unknown> {
+  const text = await request.text();
+  if (text.trim() === "") return {};
+  try {
+    return JSON.parse(text);
   } catch {
     throw validationError("Request body must be valid JSON.");
   }

@@ -92,6 +92,13 @@ const searchInput = searchArgsSchema.extend({
   include_closed: searchArgsSchema.shape.include_closed.describe("Also list closed restaurants (they cannot take orders)."),
 });
 
+const previewInput = orders.previewOrderArgsSchema.extend({
+  max_total: orders.previewOrderArgsSchema.shape.max_total.describe(
+    "Optional: the most the user said they want to pay for this order, in ₹. If the cart total is higher, no preview " +
+      "is made and the error OVER_STATED_LIMIT lists up to 3 cheaper safe dishes. It can only hold a preview back.",
+  ),
+});
+
 const placeInput = orders.placeOrderArgsSchema.extend({
   confirmation_id: orders.placeOrderArgsSchema.shape.confirmation_id.describe("The id returned by preview_order."),
   high_value_ack: orders.placeOrderArgsSchema.shape.high_value_ack.describe(
@@ -211,13 +218,15 @@ export function registerTools(server: McpServer): void {
       title: "Preview order",
       description:
         `${CONFIRMATION_FLOW} This tool does NOT place an order. The delivery address is always the profile address ` +
-        "and cannot be changed by any tool. The restaurant must be in the profile city (else OUT_OF_DELIVERY_AREA).",
-      inputSchema: noInput,
+        "and cannot be changed by any tool. The restaurant must be in the profile city (else OUT_OF_DELIVERY_AREA). " +
+        "Pass max_total when the user stated a limit (\"under ₹300\"): a cart over it returns OVER_STATED_LIMIT with " +
+        "cheaper safe alternatives instead of a preview.",
+      inputSchema: previewInput,
       outputSchema: out.previewOutput,
       annotations: WRITES,
     },
-    async (_args, ctx) =>
-      respond(ctx, (userId) => orders.previewOrder(userId), (p) =>
+    async (args, ctx) =>
+      respond(ctx, (userId) => orders.previewOrder(userId, args), (p) =>
         `Preview from ${p.restaurant.name}: total ₹${p.total}, ETA ${p.eta_minutes} min, to ${p.delivery_address.label}. ` +
         `confirmation_id ${p.confirmation_id}. ${p.instructions}`,
       ),

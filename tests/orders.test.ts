@@ -7,7 +7,7 @@ describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", as
   const { eq, inArray } = await import("drizzle-orm");
   const { getDb, closeDb } = await import("../lib/db/client");
   const schema = await import("../lib/db/schema");
-  const { apiTokens, cartItems, carts, confirmations, orderEvents, orders, profiles, restaurants, users } = schema;
+  const { apiTokens, cartItems, carts, confirmations, dishes, orderEvents, orders, profiles, restaurants, users } = schema;
   const { createUserWithProfile, updateProfile } = await import("../lib/commerce/profile");
   const { AppError } = await import("../lib/commerce/errors");
   const cart = await import("../lib/commerce/cart");
@@ -113,6 +113,36 @@ describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", as
     await cart.addToCart(userId, { dish_id: "D0001" }); // veg, not jain-friendly
     await updateProfile(userId, { diet: "jain" });
     expect((await caught(() => ordersService.previewOrder(userId))).code).toBe("DIET_CONFLICT");
+  });
+
+  // ---- preview_order max_total: the user's own limit (tighten-only) ----
+
+  it("over the stated max_total: OVER_STATED_LIMIT with safe cheaper alternatives, and no confirmation id", async () => {
+    const userId = await newUser({ diet: "veg" });
+    await cart.addToCart(userId, { dish_id: "D0001", quantity: 2 }); // 2 × 343 = 686
+    const refused = await caught(() => ordersService.previewOrder(userId, { max_total: 600 }));
+    expect(refused).toMatchObject({ code: "OVER_STATED_LIMIT", status: 409, details: { cart_total: 686, max_total: 600 } });
+
+    const alternatives = refused.details!.alternatives as { dish_id: string; price: number; restaurant_id: string }[];
+    expect(alternatives.length).toBeGreaterThan(0);
+    expect(alternatives.length).toBeLessThanOrEqual(3);
+    const ids = alternatives.map((a) => a.dish_id);
+    const rows = await db.select().from(dishes).where(inArray(dishes.id, ids));
+    for (const dish of rows) {
+      expect(dish.price).toBeLessThanOrEqual(300); // 600 / 2 items: the same number of items fits
+      expect(dish.vegType).toBe("veg"); // safe for the veg profile
+    }
+    expect(ids).not.toContain("D0001");
+    expect(await db.select().from(confirmations).where(eq(confirmations.userId, userId))).toHaveLength(0);
+  });
+
+  it("within the stated max_total the preview is normal; max_total never lifts another check", async () => {
+    const userId = await newUser({ diet: "veg" });
+    await cart.addToCart(userId, { dish_id: "D0001" });
+    expect((await ordersService.previewOrder(userId, { max_total: 343 })).total).toBe(343);
+    await updateProfile(userId, { diet: "jain" });
+    expect((await caught(() => ordersService.previewOrder(userId, { max_total: 99_999 }))).code).toBe("DIET_CONFLICT");
+    expect((await caught(() => ordersService.previewOrder(userId, { max_total: 0 }))).code).toBe("VALIDATION_ERROR");
   });
 
   // ---- place_order: the confirmation id rules ----
@@ -351,6 +381,10 @@ describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", as
     const noId = await placeRoute.POST(post("/api/orders/place", {}));
     expect(noId.status).toBe(400);
     expect((await noId.json()).error.code).toBe("CONFIRMATION_INVALID");
+
+    const overLimit = await previewRoute.POST(post("/api/orders/preview", { max_total: 100 }));
+    expect(overLimit.status).toBe(409);
+    expect((await overLimit.json()).error.code).toBe("OVER_STATED_LIMIT");
 
     const preview = await (await previewRoute.POST(post("/api/orders/preview"))).json();
     const placed = await placeRoute.POST(post("/api/orders/place", { confirmation_id: preview.confirmation_id }));

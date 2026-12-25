@@ -1,8 +1,9 @@
-// Genie-side checks on what the user asked (lib/agent/order-checks.ts): add_to_cart uses the
-// requested quantity (default 1) and no preview goes out over the user's stated limit.
+// What the user asked, enforced in code: add_to_cart uses the requested quantity (default 1,
+// lib/agent/order-checks.ts), and Genie passes the stated limit to preview_order as max_total,
+// where the server holds an over-limit preview (OVER_STATED_LIMIT, lib/commerce/orders.ts).
 import { afterAll, describe, expect, it } from "vitest";
 import type { GenieMessage } from "../lib/agent/genie";
-import { orderQuantity, overLimitResult, waivesLimit, withLimitCheck, withOrderQuantity } from "../lib/agent/order-checks";
+import { orderQuantity, waivesLimit, withOrderQuantity, withStatedLimit } from "../lib/agent/order-checks";
 import { scriptedLlm, type ScriptedTurn } from "./helpers/scripted-llm";
 
 function fakeTools() {
@@ -25,25 +26,22 @@ describe("order checks (unit)", () => {
     expect(calls).toEqual([{ name: "add_to_cart", args: { dish_id: "D0008", quantity: 1 } }]);
   });
 
-  it("preview over the limit is held back with cheaper options; under or without a limit it runs", async () => {
+  it("preview_order gets the stated limit as max_total; without one, a model-invented max_total is dropped", async () => {
     const { calls, tools } = fakeTools();
-    const over = withLimitCheck(tools, { maxTotal: 300, cartTotal: async () => 572, cheaper: async () => ["Idli Sambar (D0005) ₹286 at Chaat Hub 1"] });
-    const held: any = await over.preview_order.execute({}, {});
-    expect(held.isError).toBe(true);
-    expect(held.structuredContent.error).toMatchObject({ code: "OVER_LIMIT", details: { cart_total: 572, max_total: 300 } });
-    expect(held.content[0].text).toContain("Idli Sambar (D0005) ₹286");
-    expect(calls).toEqual([]); // the real preview_order never ran: no confirmation id minted
-
-    await withLimitCheck(tools, { maxTotal: 300, cartTotal: async () => 286, cheaper: async () => [] }).preview_order.execute({}, {});
-    await withLimitCheck(tools, { maxTotal: null, cartTotal: async () => 9999, cheaper: async () => [] }).preview_order.execute({}, {});
-    expect(calls.map((c) => c.name)).toEqual(["preview_order", "preview_order"]);
+    await withStatedLimit(tools, 300).preview_order.execute({}, {});
+    await withStatedLimit(tools, null).preview_order.execute({ max_total: 99 }, {});
+    await withStatedLimit(tools, 300).preview_order.execute({ max_total: 9999 }, {});
+    expect(calls).toEqual([
+      { name: "preview_order", args: { max_total: 300 } },
+      { name: "preview_order", args: {} },
+      { name: "preview_order", args: { max_total: 300 } },
+    ]);
   });
 
   it("the user can waive the limit this turn", () => {
     expect(waivesLimit("preview it anyway")).toBe(true);
     expect(waivesLimit("going over the budget is fine")).toBe(true);
     expect(waivesLimit("show me the preview")).toBe(false);
-    expect(overLimitResult(400, 300, []).content[0].text).toContain("fewer items or a cheaper dish");
   });
 });
 
@@ -111,10 +109,10 @@ describe.skipIf(!process.env.DATABASE_URL)("order checks in a real Genie turn (s
       { text: "preview it anyway", frame: UNDER_300, steps: [{ tool: "preview_order" }, { text: "₹343, reply yes." }] },
     ]);
     const held = results[0].tools.find((t) => t.toolName === "preview_order")!;
-    expect(held).toMatchObject({ ok: false, errorCode: "OVER_LIMIT", output: { error: { details: { cart_total: 343, max_total: 300 } } } });
-    const cheaper: string[] = held.output.error.details.cheaper;
-    expect(cheaper.length).toBeGreaterThan(0);
-    for (const option of cheaper) expect(Number(option.match(/₹(\d+)/)![1])).toBeLessThanOrEqual(300);
+    expect(held).toMatchObject({ ok: false, errorCode: "OVER_STATED_LIMIT", output: { error: { details: { cart_total: 343, max_total: 300 } } } });
+    const alternatives: { price: number }[] = held.output.error.details.alternatives;
+    expect(alternatives.length).toBeGreaterThan(0);
+    for (const option of alternatives) expect(option.price).toBeLessThanOrEqual(300);
 
     const confirmations = await getDb().select().from(schema.confirmations).where(eq(schema.confirmations.userId, userId));
     expect(confirmations).toHaveLength(1); // only the second turn's preview minted one

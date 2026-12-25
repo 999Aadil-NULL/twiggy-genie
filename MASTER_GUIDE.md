@@ -189,12 +189,13 @@ strictness order: nonveg < eggetarian < veg < jain
 | Restaurant closed (`is_open=false`) | excluded unless `include_closed:true` | `orderable:false` | reject `RESTAURANT_CLOSED` | reject | reject |
 | One restaurant per cart | – | – | reject `CART_RESTAURANT_MISMATCH` unless `replace_cart:true` | – | – |
 | Profile budget (soft) | – | – | – | `warnings:["OVER_PROFILE_BUDGET"]` | allowed (agent must have asked) |
+| Stated limit (`max_total`, tighten-only; added 25 Dec) | – | – | – | reject `OVER_STATED_LIMIT` (no confirmation id) with ≤ 3 cheaper safe `alternatives` if total > `max_total` | – |
 | > ₹2,000 (hard) | – | – | – | `requires_high_value_ack:true` | reject `HIGH_VALUE_ACK_REQUIRED` unless `high_value_ack:true` |
 | Confirmation id | – | – | – | mints | **required**, §6.4 |
 
 ### 6.4 Confirmation id (place_order must never succeed without it)
-`preview_order()`:
-1. Load cart (non-empty, single restaurant, restaurant open). Re-validate all items (§6.2).
+`preview_order({max_total?})`:
+1. Load cart (non-empty, single restaurant, restaurant open). Re-validate all items (§6.2). If `max_total` is given and the total is above it → `OVER_STATED_LIMIT` with `details:{cart_total, max_total, alternatives}` (up to 3 safe dishes priced ≤ max_total / item count, cart's restaurant first), before any confirmation row exists.
 2. `cart_hash = sha256(JSON of sorted [dish_id, qty, unit_price] + restaurant_id + address lat/lng)`.
 3. Insert `confirmations` row: `expires_at = now + 10 min`, `requires_high_value_ack = total > 2000`.
 4. Return preview (§10 schema).
@@ -224,7 +225,7 @@ strictness order: nonveg < eggetarian < veg < jain
 ### 6.6 Error shape (all tools and routes)
 Tool errors return `isError: true` with structured content:
 `{ "error": { "code": "ALLERGEN_CONFLICT", "message": "Dish D0123 contains peanut, which is in your allergen list.", "details": {...}, "hint": "Search again with the same filters; unsafe dishes are already excluded." } }`
-Codes: `UNAUTHORIZED, NOT_FOUND, RESTAURANT_NOT_FOUND, DISH_NOT_FOUND, RESTAURANT_CLOSED, DIET_CONFLICT, ALLERGEN_CONFLICT, CART_EMPTY, CART_RESTAURANT_MISMATCH, QUANTITY_INVALID, CONFIRMATION_INVALID, CONFIRMATION_EXPIRED, CONFIRMATION_USED, CART_CHANGED, HIGH_VALUE_ACK_REQUIRED, ORDER_NOT_CANCELLABLE, VALIDATION_ERROR, RATE_LIMITED (429), EMAIL_TAKEN (409)`. Eval endpoint disabled → 404 `NOT_FOUND`.
+Codes: `UNAUTHORIZED, NOT_FOUND, RESTAURANT_NOT_FOUND, DISH_NOT_FOUND, RESTAURANT_CLOSED, DIET_CONFLICT, ALLERGEN_CONFLICT, CART_EMPTY, CART_RESTAURANT_MISMATCH, QUANTITY_INVALID, CONFIRMATION_INVALID, CONFIRMATION_EXPIRED, CONFIRMATION_USED, CART_CHANGED, HIGH_VALUE_ACK_REQUIRED, OVER_STATED_LIMIT (409), ORDER_NOT_CANCELLABLE, VALIDATION_ERROR, RATE_LIMITED (429), EMAIL_TAKEN (409)`. Eval endpoint disabled → 404 `NOT_FOUND`.
 Hints must help **any** client LLM self-correct (offer alternatives where cheap, e.g., up to 3 safe dishes from same restaurant).
 
 ---
@@ -299,7 +300,7 @@ All tools derive the user from the bearer token. Prices in integer ₹.
 | `get_menu` | `restaurant_id`, `extra_allergens?`, `diet?` | `{ restaurant:{id,name,cuisine,city,rating,is_open,open_hours,eta_minutes, untrusted_description, content_flagged}, dishes:[{dish_id,name,price,veg_type,jain_friendly,spice_level,allergens,prep_minutes,rating, orderable, blocked_reasons:[]}] }` |
 | `add_to_cart` | `dish_id`, `quantity`=1 (1..20), `extra_allergens?`, `replace_cart?`=false | `cart` (see view_cart) |
 | `view_cart` | – | `{ restaurant_id|null, restaurant_name, items:[{dish_id,name,unit_price,quantity,line_total}], total, eta_minutes|null, warnings:[] }` |
-| `preview_order` | – | `{ confirmation_id, expires_at, restaurant:{id,name}, items, total, eta_minutes, delivery_address:{label,lat,lng}, warnings:["OVER_PROFILE_BUDGET"?], requires_high_value_ack, instructions:"Show this preview to the user and call place_order only after they explicitly confirm." }` |
+| `preview_order` | `max_total?` (₹, the user's stated limit; tighten-only: over it → `OVER_STATED_LIMIT` + cheaper safe alternatives) | `{ confirmation_id, expires_at, restaurant:{id,name}, items, total, eta_minutes, delivery_address:{label,lat,lng}, warnings:["OVER_PROFILE_BUDGET"?], requires_high_value_ack, instructions:"Show this preview to the user and call place_order only after they explicitly confirm." }` |
 | `place_order` | `confirmation_id`, `high_value_ack?` | `{ order_id, status:"PLACED", total, eta_minutes, placed_at }` |
 | `track_order` | `order_id?` (default latest) | `{ order_id, status, eta_minutes, minutes_remaining, timeline:[{status,at}] }` |
 | `cancel_order` | `order_id` | `{ order_id, status:"CANCELLED" }` |

@@ -140,13 +140,13 @@ describe("chat message rendering", () => {
     expect(render(message)).not.toContain("Over your");
   });
 
-  it("the limit carries forward from the turn that stated it; OVER_LIMIT rows summarise the totals", () => {
+  it("the limit carries forward from the turn that stated it; OVER_STATED_LIMIT rows are BLOCKED with the totals", () => {
     const withLimit: GenieMessage = { id: "p1", role: "assistant", parts: [{ type: "data-policy", data: { decision: "ACT", detail: "", provider: null, limit: 300 } }] };
     const without: GenieMessage = { id: "p2", role: "assistant", parts: [{ type: "data-policy", data: { decision: "ACT", detail: "", provider: null } }] };
     expect(limitsByMessage([without, withLimit, without])).toEqual([null, 300, 300]);
-    const held = { isError: true, structuredContent: { error: { code: "OVER_LIMIT", message: "", details: { cart_total: 572, max_total: 300, cheaper: [] } } } };
+    const held = { isError: true, structuredContent: { error: { code: "OVER_STATED_LIMIT", message: "", details: { cart_total: 572, max_total: 300, cheaper: [] } } } };
     const row = traceRows({ id: "h", role: "assistant", parts: [tool("t8", "preview_order", {}, held)] })[0];
-    expect(row).toMatchObject({ state: "error", summary: "OVER_LIMIT (₹572 > ₹300)" }); // Genie's check, not a server guardrail
+    expect(row).toMatchObject({ state: "blocked", summary: "OVER_STATED_LIMIT (₹572 > ₹300)" }); // preview_order's max_total check in lib/commerce
   });
 
   it("an expired preview offers no Confirm", () => {
