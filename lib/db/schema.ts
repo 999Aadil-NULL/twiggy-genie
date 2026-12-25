@@ -188,3 +188,38 @@ export const orderEvents = pgTable("order_events", {
   status: orderStatusEnum("status").notNull(),
   at: timestamp("at", { withTimezone: true }).notNull(),
 });
+
+// ---- Chat history (UI review round 2: Genie chats survive a reload) ----
+// A user's chat sessions; /chat restores the most recently updated one.
+export const chatSessions = pgTable(
+  "chat_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("chat_sessions_user_id_updated_at_idx").on(t.userId, t.updatedAt.desc())],
+);
+
+// One row per UI message, in order. user_id is repeated so every read filters by it directly.
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => chatSessions.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    messageId: text("message_id").notNull(),
+    role: text("role").notNull(), // "user" | "assistant"
+    text: text("text").notNull(), // the message's text parts, joined
+    parts: jsonb("parts").notNull(), // every UI part: text, tool calls with results (trace, cards), data parts
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.sessionId, t.position] })],
+);
