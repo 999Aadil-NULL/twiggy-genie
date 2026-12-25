@@ -160,6 +160,13 @@ _Last updated: 25 Dec 2026, afternoon (Part A/C pushed; post-fix eval finished: 
 - **25 Dec: M7 part 2b, responsive mobile + PWA** (UI_GUIDE §9 "As built"): breakpoints < 640 / 640–1023 / ≥ 1024. Bottom sheet + cart summary bar (`app/(app)/chat/cart-sheet.tsx`, `components/use-media-query.ts`; one copy of the panels mounted at a time, so one order stream and one `#cart-panel`); constraint bar scrolls sideways; trace collapsed by default on phones; full-width replies and sticky Confirm on phones; landing, orders, order detail, profile, login and signup stack. 44 px touch targets (`app/globals.css` for controls, `max-lg:min-h-11` on links). PWA: `app/manifest.ts` (theme `#B83A0B`, background `#FFF8F0`, start `/chat`), icons in `public/icons/` (192, 512, maskable, svg), `theme-color` and apple-touch-icon in `app/layout.tsx`; no service worker. Checked with a local headless-Chrome script (not committed) at **360, 390, 768, 1280, 1440, 1920**: 0 overflow, 0 clipped text, 0 targets under 44 px on every page incl. the open sheet; desktop screenshots are the same size as before and differ only in data (timestamps, seeded email, the removed "Provisional" chip). `pnpm build` passes. Tests: `tests/mobile-pwa.test.tsx`.
 - **25 Dec: Hinglish intents are labelled-only**: adding X15–X19 had turned the landing into "Provisional: 39 of 44". They now carry `labelled_only: true` (`scripts/intents.extra.json`); `pnpm eval` runs them only when named with `--only`, and `eval:summary` leaves them out of the counted totals (landing back to 39/39). Disclosed in evals/notes.md.
 
+- **25 Dec: M8 docs and hardening**: `README.md` (quick start with eval-token curl and the web token page, Inspector / Cursor / Claude Desktop snippets, features mapped to M1–M6 and G1–G3 plus bonuses, guardrails table rule → code → error code, eval results with the provider table and latency method, the three failure stories (null schema, S1 city, X16 false pass), assumptions, Inspector screenshots, local setup, known limitations) and `ARCHITECTURE.md` (Mermaid component diagram, guardrail placement table, confirmation-id sequence incl. ₹2,000 and budget acks, ask-vs-act flow, threat model for the 8 injected restaurants in 3 kinds, trade-offs, data model). Every file path, number and commit hash checked against the repo. `/api/chat` rate limited to 10 turns/min per user (`CHAT_RATE_LIMIT_PER_MIN`, `423a2e1`; test `tests/chat-route.test.ts`); `/api/eval/token` already had 30/min per IP. App screenshots in README are a placeholder until the human's live-site ones.
+
+### What you built, in 3 lines (draft, 506 characters)
+Twiggy Genie is a food-ordering backend whose MCP server (/mcp, 11 tools) lets any AI assistant search, fill a cart and order, with diet, allergens, open status, delivery area and a single-use, cart-bound confirmation id enforced in server code, not in prompts.
+Genie, our chat agent, orders only through that same MCP server, with a deterministic ask-vs-act policy and a visible tool trace.
+Scored from database state on 39 test requests: 34 succeeded with 0 constraint violations, on free LLM tiers only.
+
 ## Decisions log
 | Date | Decision | Where |
 |---|---|---|
@@ -233,15 +240,14 @@ _Last updated: 25 Dec 2026, afternoon (Part A/C pushed; post-fix eval finished: 
 | 23 Dec | esbuild allowed to run its install script (`pnpm-workspace.yaml` `allowBuilds`); needed by tsx/drizzle-kit/vitest | `pnpm-workspace.yaml` |
 
 ## Next exact step
-1. M8 docs (human: "M8 writes them today"): README.md and ARCHITECTURE.md, with the live URL https://twiggy-genie-seven-jet.vercel.app, the eval numbers from evals/summary.md, and the null-schema bug as the "eval found a production bug" example. The landing's README/ARCHITECTURE links point at them.
-2. The human sets `LLM_CHAIN=groq:openai/gpt-oss-120b,groq:qwen/qwen3.8-27b,google:gemini-3.5-flash,groq:openai/gpt-oss-20b,openrouter:google/gemma-4-31b-it:free` in `.env.local` and on Vercel, then redeploys.
-3. After Vercel redeploys: `pnpm mcp:smoke --base-url https://twiggy-genie-seven-jet.vercel.app` (expect 54/54 with the stated-diet check), and the human checks installability on a phone (Chrome "Install app" / Safari "Add to Home Screen") and takes the final screenshots on the live site.
+1. The human sets `LLM_CHAIN=groq:openai/gpt-oss-120b,groq:qwen/qwen3.8-27b,google:gemini-3.5-flash,groq:openai/gpt-oss-20b,openrouter:google/gemma-4-31b-it:free` in `.env.local` and on Vercel, then redeploys.
+2. After Vercel redeploys: `pnpm mcp:smoke --base-url https://twiggy-genie-seven-jet.vercel.app` (expect 54/54 with the stated-diet check), and the human checks installability on a phone (Chrome "Install app" / Safari "Add to Home Screen") and takes the final screenshots on the live site (add the UI ones to README "Screenshots" and docs/screenshots/INDEX.md).
+3. Submit (MASTER_GUIDE §14): repo URL https://github.com/999Aadil-NULL/twiggy-genie, live URL, the 3-line summary above.
 
 To rerun evals later (simulator v2 throughout): `EVAL_RPM=2 pnpm eval --base-url http://localhost:3000 --n 25 --extra --test` (server on the test branch); `--only <keys> --label "<name>"` records a separately labelled row that is never counted.
 
 ## Open questions
 - A second malformed call in the same step still ends the turn ("Genie hit an error"); only one retry per step, as decided.
-- README.md and ARCHITECTURE.md (MASTER_GUIDE §3 lists them) don't exist yet; the landing's README/ARCHITECTURE links 404 until they are written.
 - Free tiers allow roughly one full baseline per day (Groq 100 requests/day per model, 8k tokens/min; Gemini 20/day). Groq's per-minute token limit, not the daily one, is what slows runs. Per-turn tool filtering saves ≈ 10% of tool-definition tokens per call; the system prompt, notes and history are the rest of each prompt.
 - Production still needs `LLM_CHAIN` and the public `APP_URL` on Vercel (see the M5 note above).
 - Local only: the router's DNS (192.168.29.1) intermittently fails to resolve `*.neon.tech`; tests/dev were run with a local preload resolving via 8.8.8.8. Not committed; switch DNS or retry if `getaddrinfo ENOTFOUND` appears.
