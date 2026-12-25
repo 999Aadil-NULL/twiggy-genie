@@ -146,7 +146,7 @@ function McpAccess() {
             <TriangleExclamationPoint aria-hidden className="size-4" /> Shown once. Copy it now: it is stored only as a hash.
           </p>
           <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-[8px] bg-surface px-3 py-2 font-mono text-sm">{fresh}</code>
+            <code tabIndex={0} className="no-scrollbar min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-[8px] bg-surface px-3 py-2 font-mono text-sm">{fresh}</code>
             <CopyButton text={fresh} />
           </div>
         </div>

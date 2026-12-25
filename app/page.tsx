@@ -224,20 +224,20 @@ function ForDevelopers({ origin }: { origin: string }) {
         <h3 className="mb-1 mt-10">Connect your assistant</h3>
         <p className="mb-4 text-ink-muted">Create a token on your profile page (or an eval token below), then point any MCP client at the server.</p>
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 max-lg:grid-cols-1">
-          <div className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
             <div className={`${card} p-5`}>
               <p className="mb-2 text-sm font-medium">MCP URL (Streamable HTTP)</p>
               <div className="flex items-center gap-2">
-                <code className="min-w-0 flex-1 truncate rounded-[10px] bg-trace-bg px-3 py-2 font-mono text-sm" title={`${origin}/mcp`}>{origin}/mcp</code>
+                <code tabIndex={0} className="no-scrollbar min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-[10px] bg-trace-bg px-3 py-2 font-mono text-sm" title={`${origin}/mcp`}>{origin}/mcp</code>
                 <CopyButton text={`${origin}/mcp`} />
               </div>
             </div>
             <div className={`${card} p-5`}>
-              <div className="mb-2 flex items-center justify-between">
+              <div className="mb-2 flex items-center justify-between gap-2">
                 <p className="text-sm font-medium">Eval token (no login, fresh test user)</p>
                 <CopyButton text={evalTokenCurl(origin)} />
               </div>
-              <pre className="whitespace-pre-wrap break-all rounded-[10px] bg-trace-bg p-3 font-mono text-[12.5px] leading-relaxed">{evalTokenCurl(origin)}</pre>
+              <pre tabIndex={0} className="max-w-full overflow-x-auto whitespace-pre rounded-[10px] bg-trace-bg p-3 font-mono text-[12.5px] leading-relaxed">{evalTokenCurl(origin)}</pre>
             </div>
           </div>
           <SnippetTabs snippets={mcpSnippets(origin)} />
