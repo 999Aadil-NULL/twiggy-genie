@@ -70,6 +70,8 @@ export function normaliseCity(raw: string): City | null {
 // Set EVAL_TOKEN_ENABLED=false to switch POST /api/eval/token off.
 export const EVAL_TOKEN_ENABLED = readBooleanEnv("EVAL_TOKEN_ENABLED", true);
 export const EVAL_TOKEN_RATE_LIMIT_PER_MIN = 30; // per client IP
+// Each Genie turn spends free-tier LLM requests shared by every user (M8 hardening).
+export const CHAT_RATE_LIMIT_PER_MIN = 10; // per signed-in user
 export const EVAL_BUDGET_MAX_INR = 100000;
 
 // ---- Order simulator (§8) ----
