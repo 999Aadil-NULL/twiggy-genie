@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -10,7 +10,11 @@ const jetbrains = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], v
 export const metadata: Metadata = {
   title: "Twiggy Genie",
   description: "Order food from any AI assistant, safely: an MCP server with guardrails enforced in code.",
+  icons: { icon: "/icons/icon.svg", apple: "/icons/icon-192.png" },
 };
+
+// Phone browser chrome and the installed app's title bar use the brand colour (UI_GUIDE §9).
+export const viewport: Viewport = { themeColor: "#B83A0B" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

@@ -27,20 +27,20 @@ export default function OrdersPage() {
   const shown = orders?.filter((o) => filter.match(o.status)) ?? [];
 
   return (
-    <main className="mx-auto max-w-[960px] px-6 py-8">
-      <div className="mb-6 flex items-end justify-between">
+    <main className="mx-auto max-w-[960px] px-6 py-8 max-sm:px-4 max-sm:py-6">
+      <div className="mb-6 flex items-end justify-between max-sm:flex-col max-sm:items-start max-sm:gap-3">
         <div>
           <h1>Your orders</h1>
           <p className="text-ink-muted">Statuses are simulated and update live on each order.</p>
         </div>
-        <div role="tablist" aria-label="Filter orders" className="inline-flex rounded-full border border-line bg-surface p-1">
+        <div role="tablist" aria-label="Filter orders" className="no-scrollbar inline-flex rounded-full border border-line bg-surface p-1 max-sm:flex max-sm:max-w-full max-sm:overflow-x-auto">
           {TABS.map((t) => (
             <button
               key={t.id}
               role="tab"
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
-              className={`rounded-full px-4 py-1.5 text-sm font-medium ${tab === t.id ? "bg-ink text-white" : "text-ink-muted hover:text-ink"}`}
+              className={`rounded-full px-4 py-1.5 text-sm font-medium max-sm:shrink-0 max-sm:px-3 ${tab === t.id ? "bg-ink text-white" : "text-ink-muted hover:text-ink"}`}
             >
               {t.label}
               {orders ? <span className="ml-1.5 font-mono text-xs opacity-70">{orders.filter((o) => t.match(o.status)).length}</span> : null}

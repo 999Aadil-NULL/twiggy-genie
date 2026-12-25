@@ -45,7 +45,7 @@ type Props = {
 };
 
 export function PreviewCard({ preview, active, placedOrderId, limit }: Props) {
-  const { send } = useChatActions();
+  const { send, openCart } = useChatActions();
   const profile = useProfile();
   const now = useNow(1000);
   const [secondStep, setSecondStep] = useState(false);
@@ -63,10 +63,6 @@ export function PreviewCard({ preview, active, placedOrderId, limit }: Props) {
     send(preview.requires_high_value_ack ? `Yes, place the ₹${preview.total} order` : "Yes, place the order", action);
   }
 
-  function editCart() {
-    document.getElementById("cart-panel")?.focus();
-  }
-
   if (placedOrderId) {
     return (
       <div className={`${card} mt-3 flex items-center gap-3 border-veg/40 p-4`}>
@@ -81,8 +77,10 @@ export function PreviewCard({ preview, active, placedOrderId, limit }: Props) {
   }
 
   return (
-    <div className={`${card} mt-3 overflow-hidden`}>
-      <div className="flex items-center gap-2 border-b border-dashed border-line bg-cream/60 px-4 py-3">
+    // Phones: overflow stays visible so the Confirm row can be sticky (overflow-hidden on an
+    // ancestor would pin it inside the card); the header keeps the rounded corners itself.
+    <div className={`${card} mt-3 overflow-hidden max-sm:overflow-visible`}>
+      <div className="flex items-center gap-2 border-b border-dashed border-line bg-cream/60 px-4 py-3 max-sm:flex-wrap max-sm:rounded-t-[16px]">
         <Receipt aria-hidden className="size-4 text-paprika" />
         <h3 className="text-[15px]">Order preview</h3>
         <span className="truncate text-sm text-ink-muted" title={preview.restaurant.name}>· {preview.restaurant.name}</span>
@@ -126,11 +124,12 @@ export function PreviewCard({ preview, active, placedOrderId, limit }: Props) {
           </p>
         ) : null}
         {active && left ? (
-          <div className="mt-4 flex gap-2">
+          // Phones: the Confirm row sticks to the bottom of the chat while the card is on screen.
+          <div className="mt-4 flex gap-2 max-sm:sticky max-sm:bottom-0 max-sm:-mx-4 max-sm:-mb-3 max-sm:rounded-b-[16px] max-sm:border-t max-sm:border-line max-sm:bg-surface max-sm:px-4 max-sm:py-3">
             <button type="button" onClick={confirm} className={`${button.primary} flex-1`}>
               {secondStep ? `Yes, place ${inr(preview.total)} order` : "Confirm order"}
             </button>
-            <button type="button" onClick={editCart} className={button.ghost}>Edit cart</button>
+            <button type="button" onClick={openCart} className={button.ghost}>Edit cart</button>
           </div>
         ) : null}
         {active && !left ? <p className="mt-3 text-sm text-ink-muted">This preview expired. Ask Genie to preview the order again.</p> : null}

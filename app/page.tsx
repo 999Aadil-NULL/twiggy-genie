@@ -32,15 +32,15 @@ function MockTurn() {
     { ok: true, tool: "add_to_cart", args: '{dish_id:"D0418"}', result: "cart ₹272", ms: "91ms" },
   ];
   return (
-    <div aria-hidden className={`${card} flex select-none flex-col gap-4 p-5`}>
+    <div aria-hidden className={`${card} flex select-none flex-col gap-4 p-5 max-sm:p-4`}>
       <div className="flex justify-end">
         <p className="rounded-[18px] rounded-br-[6px] bg-paprika-dark px-4 py-2 text-white">Masala dosa under ₹300, I&apos;m allergic to peanuts</p>
       </div>
       <div className="flex gap-3">
-        <GenieGlyph size="sm" />
-        <div className="min-w-0 flex-1 rounded-[16px] rounded-tl-[6px] border border-line bg-surface px-4 py-3">
+        <span className="flex shrink-0 self-start max-sm:hidden"><GenieGlyph size="sm" /></span>
+        <div className="min-w-0 flex-1 rounded-[16px] rounded-tl-[6px] border border-line bg-surface px-4 py-3 max-sm:px-3">
           <p>The first dosa comes with peanut chutney, so it was blocked. I added the plain masala dosa instead: ₹272, about 28 min. Reply yes to order.</p>
-          <div className="mt-3 flex items-center gap-3 rounded-[12px] border border-line bg-cream p-3">
+          <div className="mt-3 flex items-center gap-3 rounded-[12px] border border-line bg-cream p-3 max-sm:flex-wrap max-sm:gap-2">
             <VegMark vegType="veg" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">Masala Dosa</p>
@@ -57,11 +57,11 @@ function MockTurn() {
             </div>
             {rows.map((row) => (
               <div key={row.args} className={`border-t border-line ${row.ok ? "border-l-4 border-l-transparent" : "border-l-4 border-l-nonveg bg-[#fef3f2]"}`}>
-                <div className="grid grid-cols-[16px_104px_minmax(0,1fr)_auto] items-center gap-2 px-3 py-1.5">
+                <div className="grid grid-cols-[16px_104px_minmax(0,1fr)_auto] items-center gap-2 px-3 py-1.5 max-sm:grid-cols-[16px_minmax(0,1fr)_minmax(0,1fr)]">
                   {row.ok ? <Check className="size-4 text-veg" /> : <ShieldX className="size-4 text-nonveg" />}
                   <span className="truncate font-medium">{row.tool}</span>
-                  <span className="truncate text-ink-muted">{row.args}</span>
-                  <span className={row.ok ? "" : "font-medium text-nonveg"}>{row.result}</span>
+                  <span className="truncate text-ink-muted max-sm:hidden">{row.args}</span>
+                  <span className={`max-sm:truncate max-sm:text-right ${row.ok ? "" : "font-medium text-nonveg"}`}>{row.result}</span>
                 </div>
                 {row.ok ? null : (
                   <p className="flex items-center gap-1.5 px-3 pb-1.5 pl-[2.6rem] font-sans text-xs font-semibold text-nonveg">
@@ -108,9 +108,9 @@ function SectionHead({ title, text, flush = false }: { title: string; text?: str
 
 function HowItWorks() {
   return (
-    <section id="how" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12">
+    <section id="how" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12 max-sm:px-4 max-sm:py-10">
       <SectionHead title="How it works" />
-      <ol className="grid grid-cols-3 gap-4">
+      <ol className="grid grid-cols-3 gap-4 max-sm:grid-cols-1">
         {STEPS.map(({ icon: Icon, title, text }, index) => (
           <li key={title} className={`${card} relative p-6`}>
             <div className="flex items-center gap-3">
@@ -120,7 +120,7 @@ function HowItWorks() {
             <h3 className="mt-4">{title}</h3>
             <p className="mt-1 text-ink-muted">{text}</p>
             {index < STEPS.length - 1 ? (
-              <ArrowRight aria-hidden className="absolute -right-[14px] top-1/2 z-10 size-5 -translate-y-1/2 rounded-full bg-cream text-ink-muted" />
+              <ArrowRight aria-hidden className="absolute -right-[14px] top-1/2 z-10 size-5 -translate-y-1/2 rounded-full bg-cream text-ink-muted max-sm:hidden" />
             ) : null}
           </li>
         ))}
@@ -131,9 +131,9 @@ function HowItWorks() {
 
 function WhySafe() {
   return (
-    <section id="safety" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12">
+    <section id="safety" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12 max-sm:px-4 max-sm:py-10">
       <SectionHead title="Why it’s safe" text="These rules live in the ordering server itself, not in the chat model's instructions, so they hold whatever the model says." />
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-4 gap-4 max-lg:grid-cols-2 max-sm:grid-cols-1">
         {SAFETY.map(({ icon: Icon, title, how }) => (
           <div key={title} className={`${card} flex flex-col p-5`}>
             <Icon className="size-6 text-nonveg" />
@@ -148,8 +148,8 @@ function WhySafe() {
 
 function AnyAssistant() {
   return (
-    <section id="assistants" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12">
-      <div className={`${card} flex items-center gap-6 p-6`}>
+    <section id="assistants" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12 max-sm:px-4 max-sm:py-10">
+      <div className={`${card} flex items-center gap-6 p-6 max-sm:flex-col max-sm:items-start max-sm:gap-4 max-sm:p-5`}>
         <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-[#fdebe2] text-paprika-dark"><Plug className="size-6" /></span>
         <div className="min-w-0 flex-1">
           <h2 className="text-[22px]">Works in any AI assistant</h2>
@@ -175,14 +175,14 @@ function Results() {
       ? `Response time ${n.latency_basis}, without eval throttling; quota waits were not recorded in this run.`
       : `Response time ${n.latency_basis}, without eval throttling. Quota wait (provider 429 backoff, not counted): ${n.quota_wait_s} s in total, ${n.quota_wait_intents} requests waited.`;
   return (
-    <section id="results" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12">
-      <div className="mb-6 flex items-end justify-between gap-6">
+    <section id="results" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12 max-sm:px-4 max-sm:py-10">
+      <div className="mb-6 flex items-end justify-between gap-6 max-sm:flex-col max-sm:items-start max-sm:gap-3">
         <SectionHead flush title="Results" text={`Scored from what actually happened in the database, not from what the model said. ${n.label}.`} />
         {n.provisional ? (
           <Chip tone="warn">Provisional: {n.intents_recorded} of {n.intents_total} recorded</Chip>
         ) : null}
       </div>
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-4 max-sm:grid-cols-1">
         {stats.map((s) => (
           <div key={s.label} className={`${card} p-6`}>
             <p className="text-sm text-ink-muted">{s.label}</p>
@@ -191,7 +191,7 @@ function Results() {
           </div>
         ))}
       </div>
-      <p className="mt-4 flex items-center gap-4 text-sm">
+      <p className="mt-4 flex items-center gap-4 text-sm max-sm:flex-col max-sm:items-start max-sm:gap-2">
         <a href={METHOD_URL} className="inline-flex items-center gap-1 font-medium text-info hover:underline">Method and every failure <ArrowRight className="size-3.5" /></a>
         <span className="text-xs text-ink-muted">{quotaNote}</span>
       </p>
@@ -202,16 +202,16 @@ function Results() {
 function ForDevelopers({ origin }: { origin: string }) {
   return (
     <section id="developers" className="scroll-mt-20 border-t border-line bg-surface/60">
-      <div className="mx-auto max-w-[1200px] px-6 py-12">
-        <div className="mb-6 flex items-end justify-between gap-6">
+      <div className="mx-auto max-w-[1200px] px-6 py-12 max-sm:px-4 max-sm:py-10">
+        <div className="mb-6 flex items-end justify-between gap-6 max-lg:flex-col max-lg:items-start max-lg:gap-4">
           <SectionHead flush title="For developers" text="Three pieces, one set of rules: the guardrails live in lib/commerce and run for the REST routes and the MCP tools alike." />
-          <nav aria-label="Docs" className="flex shrink-0 gap-2">
+          <nav aria-label="Docs" className="flex shrink-0 flex-wrap gap-2">
             {DOCS.map(({ icon: Icon, label, href }) => (
               <a key={label} href={href} className={button.ghost}><Icon className="size-4" /> {label}</a>
             ))}
           </nav>
         </div>
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-3 gap-4 max-sm:grid-cols-1">
           {PIECES.map(({ icon: Icon, title, text }) => (
             <div key={title} className={`${card} p-6`}>
               <span className="inline-flex size-10 items-center justify-center rounded-[12px] bg-[#fdebe2] text-paprika-dark"><Icon className="size-5" /></span>
@@ -223,7 +223,7 @@ function ForDevelopers({ origin }: { origin: string }) {
 
         <h3 className="mb-1 mt-10">Connect your assistant</h3>
         <p className="mb-4 text-ink-muted">Create a token on your profile page (or an eval token below), then point any MCP client at the server.</p>
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 max-lg:grid-cols-1">
           <div className="flex flex-col gap-4">
             <div className={`${card} p-5`}>
               <p className="mb-2 text-sm font-medium">MCP URL (Streamable HTTP)</p>
@@ -254,9 +254,10 @@ export default async function Home() {
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-20 border-b border-line bg-cream/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-8 px-6">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-8 px-6 max-sm:gap-3 max-sm:px-4">
           <Logo />
-          <nav aria-label="Sections" className="flex gap-1 text-sm font-medium text-ink-muted">
+          {/* §9: no room for the section links below 1024 px; the page itself is the navigation there. */}
+          <nav aria-label="Sections" className="flex gap-1 text-sm font-medium text-ink-muted max-lg:hidden">
             <a href="#how" className="rounded-full px-3 py-1.5 hover:bg-trace-bg hover:text-ink">How it works</a>
             <a href="#safety" className="rounded-full px-3 py-1.5 hover:bg-trace-bg hover:text-ink">Why it&apos;s safe</a>
             <a href="#results" className="rounded-full px-3 py-1.5 hover:bg-trace-bg hover:text-ink">Results</a>
@@ -270,11 +271,11 @@ export default async function Home() {
       </header>
 
       <main>
-        <section className="mx-auto grid max-w-[1200px] grid-cols-[minmax(0,1fr)_minmax(0,560px)] items-center gap-12 px-6 py-16">
+        <section className="mx-auto grid max-w-[1200px] grid-cols-[minmax(0,1fr)_minmax(0,560px)] items-center gap-12 px-6 py-16 max-lg:grid-cols-1 max-lg:gap-10 max-lg:py-12 max-sm:px-4 max-sm:py-8">
           <div>
-            <h1 className="text-[52px] leading-[1.05] tracking-tight">Tell Genie what you want to eat.</h1>
-            <p className="mt-5 max-w-[36rem] text-xl text-ink-muted">It finds safe dishes and orders only when you say yes.</p>
-            <div className="mt-8 flex gap-3">
+            <h1 className="text-[52px] leading-[1.05] tracking-tight max-sm:text-[36px]">Tell Genie what you want to eat.</h1>
+            <p className="mt-5 max-w-[36rem] text-xl text-ink-muted max-sm:text-lg">It finds safe dishes and orders only when you say yes.</p>
+            <div className="mt-8 flex flex-wrap gap-3">
               <Link href={tryHref} className={`${button.primary} px-5 py-3 text-base`}>Try Genie</Link>
               <a href="#developers" className={`${button.ghost} px-5 py-3 text-base`}>For developers</a>
             </div>
@@ -291,10 +292,10 @@ export default async function Home() {
       </main>
 
       <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-[1200px] items-center gap-6 px-6 py-8 text-sm text-ink-muted">
-          <a href={REPO_URL} className="font-medium text-ink hover:underline">GitHub</a>
+        <div className="mx-auto flex max-w-[1200px] items-center gap-6 px-6 py-8 text-sm text-ink-muted max-sm:flex-col max-sm:items-start max-sm:gap-2 max-sm:px-4">
+          <a href={REPO_URL} className="font-medium text-ink hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">GitHub</a>
           <span>Built by Shaik Mohammad Aadil</span>
-          <span className="ml-auto">Twiggy is a fictional brand for a hackathon.</span>
+          <span className="ml-auto max-sm:ml-0">Twiggy is a fictional brand for a hackathon.</span>
         </div>
       </footer>
     </div>

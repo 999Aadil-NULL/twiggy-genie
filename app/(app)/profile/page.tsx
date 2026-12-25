@@ -186,7 +186,7 @@ function McpAccess() {
 
 export default function ProfilePage() {
   return (
-    <main className="mx-auto grid max-w-[1200px] grid-cols-1 items-start gap-6 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <main className="mx-auto grid max-w-[1200px] grid-cols-1 items-start gap-6 px-6 py-8 max-sm:px-4 max-sm:py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <ProfileForm />
       <McpAccess />
     </main>

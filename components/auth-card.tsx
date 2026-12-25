@@ -6,7 +6,7 @@ import { Logo, card } from "./ui";
 export function AuthCard({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center px-6 py-12">
-      <Link href="/" aria-label="Twiggy Genie home" className="mb-8">
+      <Link href="/" aria-label="Twiggy Genie home" className="mb-8 max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
         <Logo />
       </Link>
       <div className={`${card} w-full max-w-[440px] p-8`}>
