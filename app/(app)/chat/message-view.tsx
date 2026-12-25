@@ -2,6 +2,7 @@
 // One chat message (UI_GUIDE.md §4.1–4.4): bubble text, cards from tool results, the
 // preview card, clarifying option chips and the tool trace.
 import { RefreshCw } from "lucide-react";
+import { Markdown, previewLead } from "@/components/markdown";
 import { GenieGlyph } from "@/components/ui";
 import type { GenieMessage } from "@/lib/agent/genie";
 import { useChatActions } from "./chat-actions";
@@ -52,10 +53,12 @@ export function MessageView({ message, latest, streaming, turnMs, placedOrders, 
     );
   }
 
-  const text = textOf(message).trim();
   const rows = traceRows(message);
   const policy = policyOf(message);
   const shown = cardPart(message);
+  // With a preview card, the card lists the order; the text above it is one short line.
+  const fullText = textOf(message).trim();
+  const text = shown?.toolName === "preview_order" ? previewLead(fullText) : fullText;
   const data = shown ? structuredOf(shown) : null;
   const options = latest && !busy && policy && OPTION_DECISIONS.has(policy.decision) ? (policy.options ?? []) : [];
 
@@ -64,7 +67,7 @@ export function MessageView({ message, latest, streaming, turnMs, placedOrders, 
       {/* Phones: no avatar, so the reply and the preview card use the full width. */}
       <span className="flex shrink-0 self-start max-sm:hidden"><GenieGlyph size="sm" /></span>
       <div className="min-w-0 flex-1 rounded-[16px] rounded-tl-[6px] border border-line bg-surface px-4 py-3 shadow-soft">
-        {text ? <p className="whitespace-pre-wrap">{text}</p> : streaming ? <TypingDots /> : null}
+        {text ? <Markdown text={text} /> : streaming ? <TypingDots /> : null}
         {shown?.toolName === "search_restaurants" ? <SearchResults data={data} /> : null}
         {shown?.toolName === "get_menu" ? <MenuResults data={data} /> : null}
         {shown?.toolName === "preview_order" ? (
