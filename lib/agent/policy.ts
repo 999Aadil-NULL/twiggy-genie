@@ -265,12 +265,22 @@ const HINGLISH_YES = /^(?:(?:haan|haa|ha|han|ji|theek hai|thik hai|order kar do|
 // Guardrail: a "no" word anywhere means the message is not a yes, even if it starts with one
 // ("haan nahi", "yes, cancel", "theek hai, ruko"). The Confirm button is unaffected.
 const NEVER_A_YES = /\b(nahi|nahin|nai|mat|mana|ruko|ruk|cancel)\b/i;
+// Devanagari yes (human decision, 26 Dec): the WHOLE message is made of these words, like the
+// Hinglish rule. \b doesn't work on Devanagari in JS regexes, so the message is split on spaces.
+const DEVANAGARI_YES = /^(?:हाँ|हां|हा|जी हाँ|जी हां|हाँ जी|हां जी|ठीक है)$/u;
+// Guardrail: a Devanagari "no" word anywhere means not a yes (नहीं, मत, रुको, मना, कैंसिल).
+const NEVER_A_YES_DEVANAGARI = /(नहीं|नहि|नही|मत|रुको|रुकिए|रुक|मना|कैंसिल|कैन्सल)/u;
+
+function isDevanagariYes(text: string): boolean {
+  // Punctuation and extra spaces don't matter: "हाँ!", "जी  हाँ।".
+  return DEVANAGARI_YES.test(text.split(/[\s,.!?।]+/u).filter(Boolean).join(" "));
+}
 
 // The typed-text half of a confirmation (the button half is the action).
 function isTypedYes(text: string): boolean {
   const trimmed = text.trim();
-  if (NEVER_A_YES.test(trimmed)) return false;
-  return CONFIRMATION_PATTERN.test(trimmed) || HINGLISH_YES.test(trimmed);
+  if (NEVER_A_YES.test(trimmed) || NEVER_A_YES_DEVANAGARI.test(trimmed)) return false;
+  return CONFIRMATION_PATTERN.test(trimmed) || HINGLISH_YES.test(trimmed) || isDevanagariYes(trimmed);
 }
 
 export function isExplicitConfirmation(latestUserText: string, action?: ConfirmAction | null): boolean {

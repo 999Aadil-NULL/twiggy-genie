@@ -155,6 +155,20 @@ describe("Hinglish confirmations", () => {
     expect(isExplicitConfirmation(text)).toBe(false);
     expect(isHighValueAck(`${text} ₹2500`)).toBe(false);
   });
+  // Devanagari (human decision, 26 Dec): the whole message must be a yes phrase.
+  it.each(["हाँ", "हां", "हा", "जी हाँ", "ठीक है", "हाँ!", "जी हाँ।", "  ठीक  है  "])("Devanagari %s is a yes", (text) => {
+    expect(isExplicitConfirmation(text)).toBe(true);
+  });
+  it.each(["हाँ, पनीर टिक्का", "जी", "ठीक", "हाँ ऑर्डर करो एक बिरयानी"])("Devanagari %s is not a yes (not only yes words)", (text) => {
+    expect(isExplicitConfirmation(text)).toBe(false);
+  });
+  it.each(["हाँ नहीं", "नहीं", "हाँ मत करो", "ठीक है, रुको", "हाँ मना है", "हाँ कैंसिल", "हाँ cancel", "haan मत", "हाँ mana"])(
+    "%s is never a confirmation (a no word in either script)",
+    (text) => {
+      expect(isExplicitConfirmation(text)).toBe(false);
+      expect(isHighValueAck(`${text} ₹2500`)).toBe(false);
+    },
+  );
   it("the Confirm button is unaffected by the safety rule", () => {
     expect(isExplicitConfirmation("haan nahi", { type: "confirm", confirmation_id: "cf_1" })).toBe(true);
   });
