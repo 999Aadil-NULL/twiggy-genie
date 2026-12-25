@@ -89,6 +89,19 @@ export function textConstraints(text: string): TextConstraints {
   return { diet, allergens: [...allergens] };
 }
 
+// ---- Cuisine ----
+
+// "kuch meetha chahiye", "mithai", "something sweet", "dessert": the Desserts cuisine, unless
+// negated in its clause ("meetha nahi"). Rule-based, so the LLM frame can't miss it.
+const DESSERT_WORDS = /^(?:sweets?|meeth[ai]|mitha|mithai|desserts?)$/;
+
+export function textCuisine(text: string): "Desserts" | null {
+  for (const words of clauses(text)) {
+    if (words.some((word, index) => DESSERT_WORDS.test(word) && !isExcluded(words, index))) return "Desserts";
+  }
+  return null;
+}
+
 // ---- Spice, budget and time ----
 
 const HINGLISH_SPICY = new Set(["teekha", "tikha", "teekhi", "tikhi", "mirchi"]); // → spice_min 3

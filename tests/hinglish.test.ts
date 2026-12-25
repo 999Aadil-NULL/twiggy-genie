@@ -12,7 +12,7 @@ import {
   withTextConstraints,
   type IntentFrame,
 } from "../lib/agent/policy";
-import { isHinglish, JALDI_MAX_ETA, textConstraints, textLimits, textSpice } from "../lib/agent/signals";
+import { isHinglish, JALDI_MAX_ETA, textConstraints, textCuisine, textLimits, textSpice } from "../lib/agent/signals";
 
 const blank = (overrides: Partial<IntentFrame> = {}): IntentFrame => ({
   kind: "new_order",
@@ -184,5 +184,22 @@ describe("Hinglish detection for the reply language", () => {
   });
   it.each(["Paneer Butter Masala please", "jain food, gluten free", "yes", "add some masala, yaar"])("%s is not", (text) => {
     expect(isHinglish(text)).toBe(false);
+  });
+});
+
+describe("sweet / meetha / mithai / dessert → Desserts", () => {
+  it("each word is the Desserts cuisine, unless negated", () => {
+    for (const text of ["kuch meetha chahiye", "meethi cheez", "mithai bhejo", "something sweet", "sweets please", "any dessert", "desserts"]) {
+      expect(textCuisine(text), text).toBe("Desserts");
+    }
+    expect(textCuisine("meetha nahi, teekha chahiye")).toBeNull();
+    expect(textCuisine("paneer tikka")).toBeNull();
+  });
+  it("search maps the words to the dessert token, which matches the Desserts cuisine", () => {
+    for (const query of ["something sweet", "kuch meetha", "mithai", "Desserts"]) expect(parseQuery(query).tokens, query).toEqual(["dessert"]);
+  });
+  it("a frame with no target gets cuisine Desserts; a named target is kept", () => {
+    expect(withTextConstraints(blank(), "kuch meetha chahiye")).toMatchObject({ target: "Desserts", target_type: "cuisine" });
+    expect(withTextConstraints(blank({ target: "gulab jamun", target_type: "dish" }), "gulab jamun, kuch meetha").target).toBe("gulab jamun");
   });
 });
