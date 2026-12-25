@@ -261,6 +261,25 @@ const INVALID_CONFIRMATION = () =>
     "Call preview_order, show the preview to the user, and pass its confirmation_id to place_order after they say yes.",
   );
 
+// CONFIRMATION_USED, with the id of the order this confirmation already placed (the user's
+// own order only: the lookup filters by user_id). No new order exists after a replay.
+async function confirmationUsed(q: Queryable, userId: string, confirmationId: string): Promise<AppError> {
+  const [placed] = await q
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.confirmationId, confirmationId), eq(orders.userId, userId)));
+  const orderId = placed?.id ?? null;
+  return new AppError(
+    "CONFIRMATION_USED",
+    orderId
+      ? `This confirmation id was already used to place order ${orderId}. No new order was placed.`
+      : "This confirmation id was already used to place an order. No new order was placed.",
+    409,
+    { order_id: orderId, already_placed: true },
+    "Tell the user this order was already placed (not placed again). Use track_order to follow it; for a new order, call preview_order again.",
+  );
+}
+
 export async function placeOrder(userId: string, rawArgs: unknown) {
   const args = parseInput(placeOrderArgsSchema, rawArgs);
   // Without a confirmation id there is no order, whatever the caller says.
@@ -279,11 +298,9 @@ export async function placeOrder(userId: string, rawArgs: unknown) {
       .where(and(eq(confirmations.id, confirmationId), eq(confirmations.userId, userId)));
     if (!confirmation) throw INVALID_CONFIRMATION();
 
-    // 2. Single use.
-    if (confirmation.usedAt) {
-      throw new AppError("CONFIRMATION_USED", "This confirmation id was already used to place an order.", 409, undefined,
-        "Use track_order to see that order. For a new order, call preview_order again.");
-    }
+    // 2. Single use. A replay never places anything; the error names the order the id already
+    //    placed, so the agent can say "already placed" instead of "placed" (UI review bug).
+    if (confirmation.usedAt) throw await confirmationUsed(tx, userId, confirmationId);
 
     // 3. Not expired (10-minute TTL).
     if (confirmation.expiresAt.getTime() <= Date.now()) {
@@ -331,9 +348,7 @@ export async function placeOrder(userId: string, rawArgs: unknown) {
       .set({ usedAt: new Date() })
       .where(and(eq(confirmations.id, confirmationId), isNull(confirmations.usedAt)))
       .returning({ id: confirmations.id });
-    if (claimed.length === 0) {
-      throw new AppError("CONFIRMATION_USED", "This confirmation id was already used to place an order.", 409);
-    }
+    if (claimed.length === 0) throw await confirmationUsed(tx, userId, confirmationId);
 
     const lines = toLines(cart);
     const orderId = "ord_" + randomBytes(12).toString("base64url");
@@ -470,11 +485,27 @@ export async function cancelOrder(userId: string, rawArgs: unknown) {
 
 // ---- list ----
 
-// How many orders the user has (any status). Genie uses it to decide whether to offer
-// track_order / cancel_order this turn. Filtered by user_id like every user-data query.
-export async function countOrders(userId: string): Promise<number> {
-  const [row] = await getDb().select({ n: count() }).from(orders).where(eq(orders.userId, userId));
-  return row?.n ?? 0;
+export type LatestOrder = {
+  order_id: string;
+  status: OrderStatus;
+  total: number;
+  items: { name: string; quantity: number }[];
+  placed_at: string;
+};
+
+// The user's newest order, for the live-state line Genie gets every turn and its has-orders
+// check (null = no orders: track_order / cancel_order are not offered).
+// Read-only: the status is derived, not persisted. Filtered by user_id.
+export async function latestOrderSummary(userId: string, now = new Date()): Promise<LatestOrder | null> {
+  const [order] = await getDb().select().from(orders).where(eq(orders.userId, userId)).orderBy(desc(orders.placedAt)).limit(1);
+  if (!order) return null;
+  return {
+    order_id: order.id,
+    status: currentStatus(order, now),
+    total: order.total,
+    items: (order.items as OrderLine[]).map(({ name, quantity }) => ({ name, quantity })),
+    placed_at: order.placedAt.toISOString(),
+  };
 }
 
 const ORDER_LIST_LIMIT = 20;

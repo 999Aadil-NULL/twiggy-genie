@@ -189,11 +189,13 @@ describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", as
     expect(placed).toMatchObject({ status: "PLACED", total: 343, eta_minutes: 43 });
     expect(placed.order_id).toMatch(/^ord_/);
 
-    // Same cart again, same id: refused.
+    // Same cart again, same id: refused, and the error names the order it already placed
+    // (never a new order, never reported as new).
     await cart.addToCart(userId, { dish_id: "D0001" });
-    expect((await caught(() => ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id }))).code).toBe(
-      "CONFIRMATION_USED",
-    );
+    const replay = await caught(() => ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id }));
+    expect(replay.code).toBe("CONFIRMATION_USED");
+    expect(replay.details).toEqual({ order_id: placed.order_id, already_placed: true });
+    expect(replay.message).toContain(`already used to place order ${placed.order_id}. No new order was placed.`);
     expect(await orderCount(userId)).toBe(1);
   });
 
@@ -394,11 +396,13 @@ describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", as
     expect((await ordersService.listOrders(a.userId)).orders.map((o) => o.order_id)).toEqual([a.orderId]);
   });
 
-  it("countOrders counts only the user's own orders (Genie's has-orders check)", async () => {
+  it("latestOrderSummary returns only the user's own newest order (Genie's live state)", async () => {
     const a = await placedOrder();
     const b = await newUser();
-    expect(await ordersService.countOrders(a.userId)).toBe(1);
-    expect(await ordersService.countOrders(b)).toBe(0);
+    expect(await ordersService.latestOrderSummary(a.userId)).toMatchObject({
+      order_id: a.orderId, status: expect.stringMatching(/^(PLACED|ACCEPTED)$/), total: 343, items: [{ name: expect.any(String), quantity: 1 }],
+    });
+    expect(await ordersService.latestOrderSummary(b)).toBeNull();
   });
 
   // ---- REST routes ----

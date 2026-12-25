@@ -25,6 +25,8 @@ export function scriptedLlm() {
   let callId = 0;
   // Per step call: how many tools were sent and how big their definitions were (JSON chars).
   const toolSends: { count: number; chars: number }[] = [];
+  // The system instructions of each agent step, so tests can check the notes Genie injected.
+  const systemPrompts: string[] = [];
 
   const model = {
     specificationVersion: "v4",
@@ -37,8 +39,10 @@ export function scriptedLlm() {
       usage: USAGE,
       warnings: [],
     }),
-    doStream: async (options?: { tools?: unknown[] }) => {
+    doStream: async (options?: { tools?: unknown[]; prompt?: { role: string; content: unknown }[] }) => {
       toolSends.push({ count: options?.tools?.length ?? 0, chars: JSON.stringify(options?.tools ?? []).length });
+      const system = options?.prompt?.find((m) => m.role === "system");
+      if (system) systemPrompts.push(String(system.content));
       const step = turn.steps[stepIndex++] ?? { text: "Done." };
       const parts: unknown[] = [{ type: "stream-start", warnings: [] }];
       if ("tool" in step) {
@@ -69,13 +73,14 @@ export function scriptedLlm() {
           onServed?.("fake:scripted", 0);
           return model.doGenerate();
         },
-        doStream: async (options: { tools?: unknown[] }) => {
+        doStream: async (options: { tools?: unknown[]; prompt?: { role: string; content: unknown }[] }) => {
           onServed?.("fake:scripted", 0);
           return model.doStream(options);
         },
       }) as unknown as Model,
     rawModel: model as unknown as Model, // for wrapping in a real fallback chain (retry tests)
     toolSends,
+    systemPrompts,
     setTurn(next: ScriptedTurn, messages: GenieMessage[]) {
       turn = next;
       history = messages;

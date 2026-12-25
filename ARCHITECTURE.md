@@ -71,7 +71,7 @@ sequenceDiagram
   C->>S: place_order({confirmation_id, high_value_ack?, budget_ack?})
   Note over S,DB: one transaction: any failure rolls back, the id stays unused
   S->>DB: 1. id exists AND belongs to this user (else CONFIRMATION_INVALID)
-  S->>DB: 2. not used (else CONFIRMATION_USED)
+  S->>DB: 2. not used (else CONFIRMATION_USED, naming the order it already placed)
   S->>S: 3. not expired (else CONFIRMATION_EXPIRED)
   S->>DB: 4. hash(current cart + address) = cart_hash (else CART_CHANGED)
   S->>S: 5. restaurant open, every item still safe
