@@ -158,7 +158,8 @@ export function registerTools(server: McpServer): void {
       title: "Add to cart",
       description:
         `${cart.ADD_TO_CART_DESCRIPTION} The dish is checked against the user's diet and allergens and the ` +
-        "restaurant must be open and in the profile city (else OUT_OF_DELIVERY_AREA). A cart holds one restaurant; " +
+        "restaurant must be open and in the profile city (else OUT_OF_DELIVERY_AREA). Pass diet when the user states one " +
+        "in the conversation (e.g. \"veg\"); it can only make the profile diet stricter. A cart holds one restaurant; " +
         "pass replace_cart: true only after the user agrees.",
       inputSchema: cart.addToCartArgsSchema,
       outputSchema: out.cartOutput,

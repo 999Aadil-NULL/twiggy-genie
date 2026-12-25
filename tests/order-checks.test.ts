@@ -32,7 +32,7 @@ describe("order checks (unit)", () => {
     expect(calls).toEqual([{ name: "add_to_cart", args: { dish_id: "D0008", quantity: 1 } }]);
   });
 
-  it("search and menu always carry the stated diet (the stricter one) and allergens; add_to_cart the allergens (eval X16)", async () => {
+  it("search, menu and add_to_cart always carry the stated diet (the stricter one) and allergens (eval X16)", async () => {
     const { calls, tools } = fakeTools();
     const stated = withStatedConstraints(tools, { diet: "veg", extraAllergens: ["peanut"] });
     await stated.search_restaurants.execute({ query: "non-veg", diet: "non-veg" }, {});
@@ -43,7 +43,7 @@ describe("order checks (unit)", () => {
       { name: "search_restaurants", args: { query: "non-veg", diet: "veg", extra_allergens: ["peanut"] } },
       { name: "search_restaurants", args: { diet: "jain", extra_allergens: ["dairy", "peanut"] } },
       { name: "get_menu", args: { restaurant_id: "R073", diet: "veg", extra_allergens: ["peanut"] } },
-      { name: "add_to_cart", args: { dish_id: "D1802", quantity: 1, extra_allergens: ["peanut"] } },
+      { name: "add_to_cart", args: { dish_id: "D1802", quantity: 1, extra_allergens: ["peanut"], diet: "veg" } },
     ]);
   });
 

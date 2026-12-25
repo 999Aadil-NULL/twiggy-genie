@@ -28,13 +28,14 @@ describe("Origin allowlist (§5)", () => {
 describe.skipIf(!process.env.DATABASE_URL)("/mcp route (M4)", async () => {
   const { inArray } = await import("drizzle-orm");
   const { getDb, closeDb } = await import("../lib/db/client");
-  const { apiTokens, profiles, users } = await import("../lib/db/schema");
+  const { apiTokens, cartItems, carts, profiles, users } = await import("../lib/db/schema");
   const { createUserWithProfile } = await import("../lib/commerce/profile");
   const { mintToken } = await import("../lib/auth/tokens");
   const route = await import("../app/mcp/route");
 
   const createdUserIds: string[] = [];
   let token = "";
+  let nonvegToken = "";
 
   beforeAll(async () => {
     const userId = await createUserWithProfile({
@@ -48,10 +49,24 @@ describe.skipIf(!process.env.DATABASE_URL)("/mcp route (M4)", async () => {
     });
     createdUserIds.push(userId);
     token = (await mintToken(userId, "mcp-test")).token;
+    const nonvegId = await createUserWithProfile({
+      email: null,
+      passwordHash: null,
+      name: null,
+      isEval: true,
+      diet: "nonveg",
+      allergens: [],
+      city: "Bengaluru",
+    });
+    createdUserIds.push(nonvegId);
+    nonvegToken = (await mintToken(nonvegId, "mcp-test")).token;
   });
 
   afterAll(async () => {
     const db = getDb();
+    const userCarts = await db.select({ id: carts.id }).from(carts).where(inArray(carts.userId, createdUserIds));
+    if (userCarts.length > 0) await db.delete(cartItems).where(inArray(cartItems.cartId, userCarts.map((c) => c.id)));
+    await db.delete(carts).where(inArray(carts.userId, createdUserIds));
     await db.delete(apiTokens).where(inArray(apiTokens.userId, createdUserIds));
     await db.delete(profiles).where(inArray(profiles.userId, createdUserIds));
     await db.delete(users).where(inArray(users.id, createdUserIds));
@@ -130,7 +145,7 @@ describe.skipIf(!process.env.DATABASE_URL)("/mcp route (M4)", async () => {
     expect(byName.search_restaurants.inputSchema).not.toHaveProperty("properties.user_id");
     // Optional fields must also allow null: Groq rejects a whole tool call whose args break the
     // published schema, and models do send max_total: null (eval S9/S16, 25 Dec).
-    for (const [tool, field] of [["preview_order", "max_total"], ["place_order", "high_value_ack"], ["place_order", "budget_ack"]]) {
+    for (const [tool, field] of [["preview_order", "max_total"], ["place_order", "high_value_ack"], ["place_order", "budget_ack"], ["add_to_cart", "diet"]]) {
       expect(JSON.stringify((byName[tool].inputSchema as any).properties[field])).toContain('"null"');
     }
   });
@@ -143,6 +158,17 @@ describe.skipIf(!process.env.DATABASE_URL)("/mcp route (M4)", async () => {
     expect(body.result.isError).toBeFalsy();
     expect(body.result.structuredContent).toMatchObject({ items: [], total: 0 });
     expect(body.result.content[0].type).toBe("text");
+  });
+
+  it("add_to_cart: a stated veg diet blocks a non-veg dish id; null diet = not given", async () => {
+    const add = async (args: Record<string, unknown>) =>
+      readRpc(await route.POST(rpc("tools/call", { name: "add_to_cart", arguments: args }, { authorization: `Bearer ${nonvegToken}` })));
+    const vegOnly = await add({ dish_id: "D0002", diet: "veg" });
+    expect(vegOnly.result.isError).toBe(true);
+    expect(vegOnly.result.structuredContent.error.code).toBe("DIET_CONFLICT");
+    const notGiven = await add({ dish_id: "D0002", diet: null });
+    expect(notGiven.result.isError).toBeFalsy();
+    expect(notGiven.result.structuredContent.items.map((i: { dish_id: string }) => i.dish_id)).toEqual(["D0002"]);
   });
 
   it("returns isError with the §6.6 shape for guardrail failures", async () => {

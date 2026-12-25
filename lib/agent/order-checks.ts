@@ -6,8 +6,8 @@
 // - place_order's budget_ack is true only when the user said yes to a preview that showed the
 //   over-budget warning; whatever the model passes is replaced.
 // - search_restaurants and get_menu always carry the diet and allergens the user stated this
-//   turn ("shakahari", "moongphali nahi"), and add_to_cart the allergens, so the model only
-//   ever sees dishes that fit what the user said.
+//   turn ("shakahari", "moongphali nahi"), and so does add_to_cart, so the model only ever
+//   sees dishes that fit what the user said and the server refuses any other dish id.
 // The server guardrails (diet, allergens, confirmation id, ...) still run on every call.
 
 import { normaliseDiet, strictestDiet, type Diet } from "../commerce/diet";
@@ -37,10 +37,10 @@ function stricterDietArg(given: unknown, stated: Diet | null): Diet | undefined 
   return fromModel ? strictestDiet(fromModel, stated) : stated;
 }
 
-function withStated(args: any, stated: StatedConstraints, withDiet: boolean): any {
+function withStated(args: any, stated: StatedConstraints): any {
   const given: string[] = Array.isArray(args?.extra_allergens) ? args.extra_allergens : [];
   const allergens = [...new Set([...given, ...stated.extraAllergens])];
-  const diet = withDiet ? stricterDietArg(args?.diet, stated.diet) : undefined;
+  const diet = stricterDietArg(args?.diet, stated.diet);
   return {
     ...args,
     ...(allergens.length > 0 ? { extra_allergens: allergens } : {}),
@@ -53,10 +53,10 @@ function withStated(args: any, stated: StatedConstraints, withDiet: boolean): an
 export function withStatedConstraints<T extends Record<string, any>>(tools: T, stated: StatedConstraints): T {
   if (!stated.diet && stated.extraAllergens.length === 0) return tools;
   const wrapped: Record<string, any> = { ...tools };
-  for (const [name, withDiet] of [["search_restaurants", true], ["get_menu", true], ["add_to_cart", false]] as const) {
+  for (const name of ["search_restaurants", "get_menu", "add_to_cart"]) {
     const tool: Tool | undefined = tools[name];
     if (!tool) continue;
-    wrapped[name] = { ...tool, execute: (args: any, options: any) => tool.execute(withStated(args, stated, withDiet), options) };
+    wrapped[name] = { ...tool, execute: (args: any, options: any) => tool.execute(withStated(args, stated), options) };
   }
   return wrapped as T;
 }

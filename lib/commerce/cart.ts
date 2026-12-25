@@ -11,7 +11,7 @@ import { etaMinutes } from "./eta";
 import { assertInDeliveryArea } from "./delivery-area";
 import { canTakeOrders } from "./hours";
 import { dishIdSchema, safeAlternatives } from "./menu";
-import { getCustomer } from "./profile";
+import { dietSchema, getCustomer } from "./profile";
 import type { Dish, Restaurant } from "./search";
 
 
@@ -27,6 +27,9 @@ export const addToCartArgsSchema = z
     // range checked below → QUANTITY_INVALID
     quantity: z.number().default(1).describe("How many to ADD to any quantity already in the cart (total 1–20)."),
     extra_allergens: z.array(z.string()).optional(),
+    // Tighten only, like search/get_menu: a diet the user stated in the message ("shakahari").
+    // null = not given (models send null for optional fields, eval S9/S16).
+    diet: dietSchema.nullish().describe("A diet the user stated for this order. Can only make the profile diet stricter, never looser."),
     replace_cart: z.boolean().default(false),
   })
   .describe(ADD_TO_CART_DESCRIPTION);
@@ -172,7 +175,8 @@ export async function addToCart(userId: string, rawArgs: unknown) {
   assertQuantity(args.quantity);
 
   const customer = await getCustomer(userId);
-  const constraints = effectiveConstraints(customer, { extraAllergens: args.extra_allergens });
+  // Guardrail: the stated diet only tightens the profile's (strictestDiet), never loosens it.
+  const constraints = effectiveConstraints(customer, { diet: args.diet ?? null, extraAllergens: args.extra_allergens });
   const { dish, restaurant } = await loadDish(args.dish_id);
   // Delivery area guardrail: a dish id from another city is refused, whatever the client says.
   assertInDeliveryArea(restaurant.city, customer.city, restaurant.id);

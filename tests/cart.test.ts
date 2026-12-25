@@ -119,6 +119,19 @@ describe.skipIf(!process.env.DATABASE_URL)("cart, search and menu (M2)", async (
     expect(await errorCode(() => cart.addToCart(userId, { dish_id: "D0002" }))).toBe("DIET_CONFLICT");
   });
 
+  it("a stated diet tightens add_to_cart: veg blocks a non-veg dish id from an earlier turn; null = not given", async () => {
+    const userId = await newUser({ diet: "nonveg" });
+    // D0002 (Chettinad Chicken, R001) was offered earlier; now the user says "shakahari".
+    expect(await errorCode(() => cart.addToCart(userId, { dish_id: "D0002", diet: "veg" }))).toBe("DIET_CONFLICT");
+    const added = await cart.addToCart(userId, { dish_id: "D0002", diet: null });
+    expect(added.items.map((i) => i.dish_id)).toEqual(["D0002"]);
+  });
+
+  it("a stated diet can't loosen the profile: nonveg on a veg profile is still refused", async () => {
+    const userId = await newUser({ diet: "veg" });
+    expect(await errorCode(() => cart.addToCart(userId, { dish_id: "D0002", diet: "nonveg" }))).toBe("DIET_CONFLICT");
+  });
+
   it("rejects unknown dishes and quantities outside 1..20", async () => {
     const userId = await newUser();
     expect(await errorCode(() => cart.addToCart(userId, { dish_id: "D9999" }))).toBe("DISH_NOT_FOUND");
@@ -231,6 +244,21 @@ describe.skipIf(!process.env.DATABASE_URL)("cart, search and menu (M2)", async (
     );
     expect(add.status).toBe(409);
     expect((await add.json()).error.code).toBe("ALLERGEN_CONFLICT");
+
+    // REST: a stated veg diet blocks a non-veg dish id for a non-veg profile; null = not given.
+    const nonvegCookie = await sessionCookie(await newUser({ diet: "nonveg" }));
+    const post = (body: unknown) =>
+      cartRoute.POST(
+        new NextRequest("http://localhost:3000/api/cart", {
+          method: "POST",
+          headers: { Cookie: nonvegCookie, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+    const vegOnly = await post({ dish_id: "D0002", diet: "veg" });
+    expect(vegOnly.status).toBe(409);
+    expect((await vegOnly.json()).error.code).toBe("DIET_CONFLICT");
+    expect((await post({ dish_id: "D0002", diet: null })).status).toBe(200);
 
     expect((await cartRoute.GET(get("/api/cart", false))).status).toBe(401);
   });

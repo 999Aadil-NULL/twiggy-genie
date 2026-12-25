@@ -239,6 +239,10 @@ async function abuseCases(era: Era): Promise<void> {
     const menu = ok(await allergic.call("get_menu", { restaurant_id: "R013" }));
     expect(menu.dishes.every((d: { orderable: boolean }) => !d.orderable), "some dish orderable");
   });
+  // A diet stated in the conversation tightens the non-veg profile: a chicken id is refused.
+  await check(era, "stated diet veg: non-veg dish → DIET_CONFLICT", async () =>
+    expectError(await allergic.call("add_to_cart", { dish_id: "D0002", diet: "veg" }), "DIET_CONFLICT"),
+  );
   await check(era, "§12.14 unsafe dish → ALLERGEN_CONFLICT", async () =>
     expectError(await allergic.call("add_to_cart", { dish_id: "D0010" }), "ALLERGEN_CONFLICT"),
   );
