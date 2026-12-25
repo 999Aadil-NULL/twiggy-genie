@@ -91,4 +91,14 @@ describe.skipIf(!process.env.DATABASE_URL)("search_restaurants returns excluded_
     expect(found.empty_reason).toBeUndefined();
     expect(found.excluded_counts.no_match_in_city).toBeGreaterThan(0);
   });
+
+  it("sweet / meetha / mithai find the Desserts cuisine through search", async () => {
+    const userId = await createUserWithProfile({ email: null, passwordHash: null, name: null, isEval: true, diet: "veg", allergens: [], city: "Bengaluru" });
+    created.push(userId);
+    for (const query of ["something sweet", "kuch meetha", "mithai", "desserts"]) {
+      const result = await searchRestaurants(userId, { query });
+      expect(result.results.length, query).toBeGreaterThan(0);
+      expect(result.results.every((r) => r.cuisine === "Desserts"), query).toBe(true);
+    }
+  });
 });

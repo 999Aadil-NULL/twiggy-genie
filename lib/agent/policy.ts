@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { matchedTokenCount, parseQuery } from "../commerce/query";
 import { normaliseDiet, strictestDiet } from "../commerce/diet";
-import { textConstraints, textLimits, type SpiceRange } from "./signals";
+import { textConstraints, textCuisine, textLimits, type SpiceRange } from "./signals";
 
 // ---- Step A: intent frame (filled by one small structured LLM call) ----
 
@@ -117,8 +117,11 @@ export function withTextConstraints(frame: IntentFrame, text: string): IntentFra
   const found = textConstraints(text);
   const limits = textLimits(text);
   const hasSpice = limits.spice.min !== undefined || limits.spice.max !== undefined;
+  // "kuch meetha" names a cuisine even when the frame found no target.
+  const cuisine = frame.target === null ? textCuisine(text) : null;
   return {
     ...frame,
+    ...(cuisine ? { target: cuisine, target_type: "cuisine" as const } : {}),
     diet_override: stricterDiet(frame.diet_override, found.diet),
     extra_allergens: [...new Set([...frame.extra_allergens, ...found.allergens])],
     max_total: frame.max_total ?? limits.maxTotal,

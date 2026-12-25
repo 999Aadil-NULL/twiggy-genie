@@ -18,6 +18,11 @@ const SPICY_WORDS = new Set(["spicy", "hot", "teekha", "tikha", "teekhi", "tikhi
 const MILD_WORDS = new Set(["mild", "light", "halka", "halki"]); // → spice_max 2
 const LESS_SPICY = /\b(?:less\s+spicy|kam\s+(?:teekh[ai]|tikh[ai]|mirchi))\b/g; // phrase → spice_max 2 (checked before "spicy")
 
+// Words for "something sweet" that name no dish: they mean the Desserts cuisine. Mapped to
+// the "dessert" token (no dataset dish name contains any of them, so nothing is lost).
+const DESSERT_WORDS = new Set(["sweet", "meetha", "meethi", "mitha", "mithai", "dessert"]);
+export const DESSERT_TOKEN = "dessert";
+
 export const SPICY_MIN = 3;
 export const MILD_MAX = 2;
 
@@ -59,6 +64,7 @@ export function parseQuery(query: string | undefined): ParsedQuery {
   for (const token of tokenize(text)) {
     if (SPICY_WORDS.has(token)) spiceMin = SPICY_MIN;
     else if (MILD_WORDS.has(token)) spiceMax = MILD_MAX;
+    else if (DESSERT_WORDS.has(token)) tokens.push(DESSERT_TOKEN);
     else if (!FILLER_WORDS.has(token)) tokens.push(token);
   }
   return { tokens: [...new Set(tokens)], spiceMin, spiceMax };
