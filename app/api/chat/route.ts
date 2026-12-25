@@ -9,7 +9,7 @@ import { requireSession } from "@/lib/auth/context";
 import { createRateLimiter } from "@/lib/auth/rate-limit";
 import { mintToken, revokeToken } from "@/lib/auth/tokens";
 import { runGenie, type GenieMessage } from "@/lib/agent/genie";
-import { createSession, requireOwnSession, saveMessages } from "@/lib/chat/history";
+import { saveMessages, sessionForTurn } from "@/lib/chat/history";
 import { savingStream } from "@/lib/chat/saving-stream";
 import { AppError, handleRoute, readJsonBody, validationError } from "@/lib/commerce/errors";
 import { CHAT_RATE_LIMIT_PER_MIN } from "@/lib/config";
@@ -41,8 +41,9 @@ export function POST(request: NextRequest) {
     const messages = await safeValidateUIMessages<GenieMessage>({ messages: body.data.messages });
     if (!messages.success) throw validationError("messages are not valid UI messages.");
 
-    // Only the user's own session (another user's id is NOT_FOUND), else a new one.
-    const sessionId = body.data.session_id ? await requireOwnSession(userId, body.data.session_id) : await createSession(userId);
+    // Only the user's own session (another user's id is NOT_FOUND), else a new one; null if
+    // history is unavailable (the turn still runs, just unsaved).
+    const sessionId = await sessionForTurn(userId, body.data.session_id);
 
     const { id: tokenId, token } = await mintToken(userId, "genie");
     const genie = runGenie({
@@ -55,11 +56,13 @@ export function POST(request: NextRequest) {
         await revokeToken(userId, tokenId);
       },
     });
-    const stream = savingStream<GenieMessage>(genie, async (reply) => {
-      const replyMessage = reply ? [{ ...reply, id: reply.id || crypto.randomUUID() }] : [];
-      await saveMessages(userId, sessionId, [...messages.data, ...replyMessage]);
-    });
-    const response = createUIMessageStreamResponse({ stream, headers: { "X-Chat-Session-Id": sessionId } });
+    const stream = sessionId
+      ? savingStream<GenieMessage>(genie, async (reply) => {
+          const replyMessage = reply ? [{ ...reply, id: reply.id || crypto.randomUUID() }] : [];
+          await saveMessages(userId, sessionId, [...messages.data, ...replyMessage]);
+        })
+      : genie;
+    const response = createUIMessageStreamResponse({ stream, headers: sessionId ? { "X-Chat-Session-Id": sessionId } : {} });
     return new NextResponse(response.body, { status: response.status, headers: response.headers });
   });
 }

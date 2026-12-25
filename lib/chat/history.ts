@@ -25,6 +25,23 @@ export async function requireOwnSession(userId: string, sessionId: string): Prom
   return session.id;
 }
 
+// The session a chat turn saves into, or null when history is unavailable (e.g. the database
+// doesn't have the chat tables yet): Genie must keep working without history. Another user's
+// session id is still refused (NOT_FOUND), never silently replaced.
+export async function sessionForTurn(
+  userId: string,
+  requested: string | null | undefined,
+  create: (userId: string) => Promise<string> = createSession,
+): Promise<string | null> {
+  try {
+    return requested ? await requireOwnSession(userId, requested) : await create(userId);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    console.error("[chat] history unavailable, answering without saving", error);
+    return null;
+  }
+}
+
 function textOf(message: UIMessage): string {
   return message.parts.map((part) => (part.type === "text" ? part.text : "")).join("").trim();
 }
