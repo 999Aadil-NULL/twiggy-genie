@@ -144,6 +144,8 @@ describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", as
     await updateProfile(userId, { diet: "jain" });
     expect((await caught(() => ordersService.previewOrder(userId, { max_total: 99_999 }))).code).toBe("DIET_CONFLICT");
     expect((await caught(() => ordersService.previewOrder(userId, { max_total: 0 }))).code).toBe("VALIDATION_ERROR");
+    await updateProfile(userId, { diet: "veg" });
+    expect((await ordersService.previewOrder(userId, { max_total: null })).total).toBe(343); // null = no limit
   });
 
   // ---- place_order: the confirmation id rules ----
