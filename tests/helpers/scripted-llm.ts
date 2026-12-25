@@ -74,6 +74,7 @@ export function scriptedLlm() {
           return model.doStream(options);
         },
       }) as unknown as Model,
+    rawModel: model as unknown as Model, // for wrapping in a real fallback chain (retry tests)
     toolSends,
     setTurn(next: ScriptedTurn, messages: GenieMessage[]) {
       turn = next;

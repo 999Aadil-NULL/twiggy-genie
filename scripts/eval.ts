@@ -80,7 +80,8 @@ function loadIntents(): Intent[] {
 
 // ---- Results file (written after every intent) ----
 
-type LlmCall = { purpose: "frame" | "step"; provider: string; ms: number };
+// rejected: that provider's tool call was malformed; the step was retried on the next one.
+type LlmCall = { purpose: "frame" | "step"; provider: string; ms: number; rejected?: string };
 // Waits that are not Genie's latency: the eval's own throttle (EVAL_RPM) and provider 429
 // backoff ("quota wait"). latencyMs = ms − throttleMs − quotaWaitMs.
 type Waits = { throttleMs: number; quotaWaitMs: number };

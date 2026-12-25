@@ -76,10 +76,11 @@ type Props = {
   policy: { decision: string; provider: string | null } | null;
   turnMs: number | null;
   providers: string[];
+  retries?: { purpose: string; provider: string; reason: string }[];
   defaultOpen: boolean;
 };
 
-export function ToolTrace({ rows, policy, turnMs, providers, defaultOpen }: Props) {
+export function ToolTrace({ rows, policy, turnMs, providers, retries = [], defaultOpen }: Props) {
   const [override, setOverride] = useState<boolean | null>(null);
   const open = override ?? defaultOpen;
   const summary = traceSummary(rows);
@@ -103,8 +104,18 @@ export function ToolTrace({ rows, policy, turnMs, providers, defaultOpen }: Prop
         {summary.blocked ? <span className="rounded-full bg-[#fef3f2] px-2 py-0.5 font-semibold text-nonveg">{summary.blocked} BLOCKED</span> : null}
         {summary.errors ? <span className="rounded-full bg-[#fdf0dc] px-2 py-0.5 font-medium text-[#7a4a06]">{summary.errors} ERROR</span> : null}
         {summary.running ? <span className="rounded-full bg-[#eef3fe] px-2 py-0.5 text-info">{summary.running} running</span> : null}
+        {retries.length ? <span className="rounded-full bg-[#fdf0dc] px-2 py-0.5 text-[#7a4a06]">{retries.length} retr{retries.length === 1 ? "y" : "ies"}</span> : null}
         <ChevronDown aria-hidden className={`ml-auto size-4 text-ink-muted transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
+      {open && retries.length > 0 ? (
+        <ul className="border-t border-line font-mono text-xs text-[#7a4a06]">
+          {retries.map((retry, index) => (
+            <li key={index} className="px-3 py-1.5" title={retry.reason}>
+              {retry.provider} sent a malformed tool call ({retry.purpose}); that step was retried on the next provider.
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {open && rows.length > 0 ? (
         <ul className="border-t border-line">
           {rows.map((row, index) => (

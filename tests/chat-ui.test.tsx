@@ -108,6 +108,13 @@ describe("chat message rendering", () => {
     expect(html).toContain("Dosa Point");
   });
 
+  it("a retried malformed tool call shows as a retry chip and a line naming the provider", () => {
+    const retry = { type: "data-retry", data: { purpose: "step", provider: "groq:openai/gpt-oss-20b", reason: "Failed to parse tool call arguments as JSON" } } as GenieMessage["parts"][number];
+    const html = render({ ...ASSISTANT, parts: [retry, ...ASSISTANT.parts] });
+    expect(html).toContain("1 retry");
+    expect(html).toContain("groq:openai/gpt-oss-20b sent a malformed tool call (step); that step was retried on the next provider.");
+  });
+
   it("the latest turn's trace is expanded, older turns are collapsed", () => {
     expect(render(ASSISTANT, { latest: true })).toContain("search_restaurants");
     const older = render(ASSISTANT, { latest: false });

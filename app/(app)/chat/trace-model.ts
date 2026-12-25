@@ -146,6 +146,11 @@ export function policyOf(message: GenieMessage) {
   return part && part.type === "data-policy" ? part.data : null;
 }
 
+// Malformed tool calls that were retried on the next provider (lib/agent/model.ts).
+export function retriesOf(message: GenieMessage) {
+  return message.parts.flatMap((p) => (p.type === "data-retry" ? [p.data] : []));
+}
+
 export function providersOf(message: GenieMessage): string[] {
   return [...new Set(message.parts.flatMap((p) => (p.type === "data-provider" ? [p.data.provider] : [])))];
 }

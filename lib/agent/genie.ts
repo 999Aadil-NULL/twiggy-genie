@@ -54,6 +54,8 @@ export type GenieDataParts = {
   policy: { decision: Decision["action"]; detail: string; provider: string | null; options?: string[]; limit?: number };
   provider: { step: number; provider: string };
   "tool-ms": { toolCallId: string; ms: number }; // how long each MCP tool call took
+  // A provider's malformed tool call; that step was retried once on the next provider.
+  retry: { purpose: "frame" | "step"; provider: string; reason: string };
 };
 export type GenieMessage = UIMessage<unknown, GenieDataParts>;
 type GenieChunk = InferUIMessageChunk<GenieMessage>;
@@ -66,7 +68,8 @@ export type GenieInput = {
   action?: ConfirmAction | null;
   onDone?: () => Promise<void>; // runs when the turn ends, even on error (e.g. revoke the token)
   // Observers for the eval script: one call per LLM call, and token usage per turn.
-  onLlmCall?: (call: { purpose: "frame" | "step"; provider: string; ms: number }) => void;
+  // rejected: the provider's tool call was malformed and the step went to the next provider.
+  onLlmCall?: (call: { purpose: "frame" | "step"; provider: string; ms: number; rejected?: string }) => void;
   onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void;
   onQuotaWait?: (ms: number) => void; // provider 429 backoff (evals report it apart from latency)
   // Injection points for tests and the headless eval (defaults: the env chain, global fetch).
@@ -332,10 +335,20 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         let policyProvider: string | null = null;
         const exhausted = new Set<string>(); // providers out of quota for the rest of this turn
         const onQuotaWait = (_label: string, ms: number) => input.onQuotaWait?.(ms);
+        // Malformed tool calls retried on the next provider: reported to the eval at once, and
+        // shown in the trace (held until the stream has started: earlier data parts are dropped).
+        const retries: GenieDataParts["retry"][] = [];
+        let streamStarted = false;
+        const onRejected = (purpose: "frame" | "step") => (label: string, ms: number, reason: string) => {
+          input.onLlmCall?.({ purpose, provider: label, ms, rejected: reason });
+          const retry = { purpose, provider: label, reason };
+          if (streamStarted) writer.write({ type: "data-retry", data: retry });
+          else retries.push(retry);
+        };
         const policyModel = createModel((label, ms) => {
           policyProvider = label;
           input.onLlmCall?.({ purpose: "frame", provider: label, ms });
-        }, exhausted, onQuotaWait);
+        }, exhausted, onQuotaWait, onRejected("frame"));
 
         // Quota thrift: an explicit yes / Confirm button needs no intent frame (it is a
         // confirmation, not a new request), and plain track/cancel requests are matched by rules.
@@ -357,6 +370,8 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         }
         // "start" first: data parts sent before it are dropped by the UI stream reader.
         writer.write({ type: "start" });
+        streamStarted = true;
+        for (const retry of retries) writer.write({ type: "data-retry", data: retry });
         writer.write({
           type: "data-policy",
           data: {
@@ -401,7 +416,7 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
           model: createModel((label, ms) => {
             stepProviders.push(label);
             input.onLlmCall?.({ purpose: "step", provider: label, ms });
-          }, exhausted, onQuotaWait),
+          }, exhausted, onQuotaWait, onRejected("step")),
           instructions: `${SYSTEM_PROMPT}\n\n${notes.join("\n")}`,
           messages: await convertToModelMessages(input.messages.slice(-HISTORY_LIMIT), {
             tools: allTools,

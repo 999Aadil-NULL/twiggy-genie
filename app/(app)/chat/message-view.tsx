@@ -8,7 +8,7 @@ import { useChatActions } from "./chat-actions";
 import { PreviewCard, type Preview } from "./preview-card";
 import { MenuResults, SearchResults } from "./result-cards";
 import { ToolTrace } from "./tool-trace";
-import { isOkResult, policyOf, providersOf, structuredOf, textOf, traceRows, type ToolPart } from "./trace-model";
+import { isOkResult, policyOf, providersOf, retriesOf, structuredOf, textOf, traceRows, type ToolPart } from "./trace-model";
 
 const OPTION_DECISIONS = new Set(["ASK", "NOT_FOUND", "REFUSE"]);
 
@@ -87,7 +87,7 @@ export function MessageView({ message, latest, streaming, turnMs, placedOrders, 
           </div>
         ) : null}
         {rows.length > 0 || policy ? (
-          <ToolTrace rows={rows} policy={policy} turnMs={turnMs} providers={providersOf(message)} defaultOpen={latest} />
+          <ToolTrace rows={rows} policy={policy} turnMs={turnMs} providers={providersOf(message)} retries={retriesOf(message)} defaultOpen={latest} />
         ) : null}
       </div>
     </div>
