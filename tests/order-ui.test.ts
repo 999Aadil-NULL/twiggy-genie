@@ -50,7 +50,8 @@ describe.skipIf(!process.env.DATABASE_URL)("orders for the UI (M7)", async () =>
   async function order(userId: string, lines: Record<string, number>) {
     for (const [dishId, quantity] of Object.entries(lines)) await cart.addToCart(userId, { dish_id: dishId, quantity });
     const preview = await ordersService.previewOrder(userId);
-    return (await ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id })).order_id;
+    // budget_ack: some fixtures go over the default ₹500 budget; that rule has its own tests.
+    return (await ordersService.placeOrder(userId, { confirmation_id: preview.confirmation_id, budget_ack: true })).order_id;
   }
 
   // Moves an order's placed_at back by `simMinutes` simulated minutes.

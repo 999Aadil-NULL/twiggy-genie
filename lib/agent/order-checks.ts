@@ -3,7 +3,11 @@
 //   passes, so "dosa under ₹300" can't become 2 × ₹286.
 // - preview_order gets the user's stated limit as max_total, so the server holds a preview
 //   over it and lists cheaper safe dishes (OVER_STATED_LIMIT).
+// - place_order's budget_ack is true only when the user said yes to a preview that showed the
+//   over-budget warning; whatever the model passes is replaced.
 // The server guardrails (diet, allergens, confirmation id, ...) still run on every call.
+
+import type { GenieMessage } from "./genie";
 
 type Tool = { execute: (args: any, options: any) => Promise<unknown> };
 
@@ -41,5 +45,35 @@ export function withStatedLimit<T extends Record<string, any>>(tools: T, maxTota
         return preview.execute(maxTotal === null ? rest : { ...rest, max_total: maxTotal }, options);
       },
     },
+  };
+}
+
+type ShownPreview = { confirmation_id?: string; requires_budget_ack?: boolean; warnings?: string[] };
+
+// The preview the user is answering: the one the Confirm button names, else the latest shown.
+export function answeredPreview(messages: GenieMessage[], confirmationId?: string): ShownPreview | null {
+  const previews: ShownPreview[] = messages.flatMap((message) =>
+    message.parts.flatMap((part) => {
+      if (part.type !== "dynamic-tool" || part.toolName !== "preview_order" || part.state !== "output-available") return [];
+      const preview = (part.output as { structuredContent?: ShownPreview } | undefined)?.structuredContent;
+      return preview?.confirmation_id ? [preview] : [];
+    }),
+  );
+  if (confirmationId) return previews.find((p) => p.confirmation_id === confirmationId) ?? null;
+  return previews.at(-1) ?? null;
+}
+
+// A yes counts as agreeing to go over the budget only if the preview showed that warning.
+export function budgetAckGiven(confirmed: boolean, preview: ShownPreview | null): boolean {
+  if (!confirmed || !preview) return false;
+  return preview.requires_budget_ack === true || (preview.warnings ?? []).includes("OVER_PROFILE_BUDGET");
+}
+
+export function withBudgetAck<T extends Record<string, any>>(tools: T, ack: boolean): T {
+  const placeOrder: Tool | undefined = tools.place_order;
+  if (!placeOrder) return tools;
+  return {
+    ...tools,
+    place_order: { ...placeOrder, execute: (args: any, options: any) => placeOrder.execute({ ...args, budget_ack: ack }, options) },
   };
 }

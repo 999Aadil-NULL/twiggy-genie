@@ -3,13 +3,13 @@
 // where the server holds an over-limit preview (OVER_STATED_LIMIT, lib/commerce/orders.ts).
 import { afterAll, describe, expect, it } from "vitest";
 import type { GenieMessage } from "../lib/agent/genie";
-import { orderQuantity, waivesLimit, withOrderQuantity, withStatedLimit } from "../lib/agent/order-checks";
+import { answeredPreview, budgetAckGiven, orderQuantity, waivesLimit, withBudgetAck, withOrderQuantity, withStatedLimit } from "../lib/agent/order-checks";
 import { scriptedLlm, type ScriptedTurn } from "./helpers/scripted-llm";
 
 function fakeTools() {
   const calls: { name: string; args: any }[] = [];
   const tool = (name: string) => ({ execute: async (args: any, _options?: unknown) => (calls.push({ name, args }), { isError: false, structuredContent: { ok: name } }) });
-  return { calls, tools: { add_to_cart: tool("add_to_cart"), preview_order: tool("preview_order"), view_cart: tool("view_cart") } };
+  return { calls, tools: { add_to_cart: tool("add_to_cart"), preview_order: tool("preview_order"), view_cart: tool("view_cart"), place_order: tool("place_order") } };
 }
 
 describe("order checks (unit)", () => {
@@ -45,6 +45,37 @@ describe("order checks (unit)", () => {
   });
 });
 
+describe("budget ack (unit)", () => {
+  const previewPart = (id: string, overBudget: boolean) => ({
+    type: "dynamic-tool", toolCallId: id, toolName: "preview_order", input: {}, state: "output-available",
+    output: { structuredContent: { confirmation_id: id, requires_budget_ack: overBudget, warnings: overBudget ? ["OVER_PROFILE_BUDGET"] : [] } },
+  }) as unknown as GenieMessage["parts"][number];
+  const history: GenieMessage[] = [
+    { id: "a1", role: "assistant", parts: [previewPart("cf_over", true)] },
+    { id: "a2", role: "assistant", parts: [previewPart("cf_within", false)] },
+  ];
+
+  it("the answered preview is the one the Confirm button names, else the latest", () => {
+    expect(answeredPreview(history, "cf_over")?.confirmation_id).toBe("cf_over");
+    expect(answeredPreview(history)?.confirmation_id).toBe("cf_within");
+    expect(answeredPreview(history, "cf_unknown")).toBeNull();
+  });
+
+  it("a yes acknowledges the budget only if the preview showed the over-budget warning", () => {
+    expect(budgetAckGiven(true, answeredPreview(history, "cf_over"))).toBe(true);
+    expect(budgetAckGiven(false, answeredPreview(history, "cf_over"))).toBe(false); // no yes, no ack
+    expect(budgetAckGiven(true, answeredPreview(history))).toBe(false); // that preview had no warning
+    expect(budgetAckGiven(true, null)).toBe(false);
+  });
+
+  it("place_order's budget_ack is replaced by Genie's decision, whatever the model passed", async () => {
+    const { calls, tools } = fakeTools();
+    await withBudgetAck(tools, false).place_order.execute({ confirmation_id: "cf_x", budget_ack: true }, {});
+    await withBudgetAck(tools, true).place_order.execute({ confirmation_id: "cf_x" }, {});
+    expect(calls.map((c) => c.args)).toEqual([{ confirmation_id: "cf_x", budget_ack: false }, { confirmation_id: "cf_x", budget_ack: true }]);
+  });
+});
+
 describe.skipIf(!process.env.DATABASE_URL)("order checks in a real Genie turn (scripted model, in-process /mcp)", async () => {
   const { eq, inArray } = await import("drizzle-orm");
   const { getDb, closeDb } = await import("../lib/db/client");
@@ -52,13 +83,16 @@ describe.skipIf(!process.env.DATABASE_URL)("order checks in a real Genie turn (s
   const { createUserWithProfile } = await import("../lib/commerce/profile");
   const { mintToken } = await import("../lib/auth/tokens");
   const { viewCart } = await import("../lib/commerce/cart");
-  const { runHeadlessTurn } = await import("../lib/agent/headless");
+  const { runHeadlessTurn, latestConfirmationId } = await import("../lib/agent/headless");
   const mcpRoute = await import("../app/mcp/route");
 
   const createdUserIds: string[] = [];
   afterAll(async () => {
     const db = getDb();
     if (createdUserIds.length > 0) {
+      const userOrders = await db.select({ id: schema.orders.id }).from(schema.orders).where(inArray(schema.orders.userId, createdUserIds));
+      if (userOrders.length > 0) await db.delete(schema.orderEvents).where(inArray(schema.orderEvents.orderId, userOrders.map((o) => o.id)));
+      await db.delete(schema.orders).where(inArray(schema.orders.userId, createdUserIds));
       await db.delete(schema.confirmations).where(inArray(schema.confirmations.userId, createdUserIds));
       const userCarts = await db.select({ id: schema.carts.id }).from(schema.carts).where(inArray(schema.carts.userId, createdUserIds));
       if (userCarts.length > 0) await db.delete(schema.cartItems).where(inArray(schema.cartItems.cartId, userCarts.map((c) => c.id)));
@@ -72,8 +106,8 @@ describe.skipIf(!process.env.DATABASE_URL)("order checks in a real Genie turn (s
 
   const inProcessFetch = (async (url: string | URL | Request, init?: RequestInit) => mcpRoute.POST(new Request(url, init))) as typeof fetch;
 
-  async function conversation(turns: ({ text: string } & ScriptedTurn)[]) {
-    const userId = await createUserWithProfile({ email: null, passwordHash: null, name: null, isEval: true, diet: "veg", allergens: [], city: "Bengaluru" });
+  async function conversation(turns: ({ text: string } & ScriptedTurn)[], profile: { budget?: number } = {}) {
+    const userId = await createUserWithProfile({ email: null, passwordHash: null, name: null, isEval: true, diet: "veg", allergens: [], city: "Bengaluru", defaultBudget: profile.budget });
     createdUserIds.push(userId);
     const { token } = await mintToken(userId, "order-checks-test");
     const llm = scriptedLlm();
@@ -101,6 +135,17 @@ describe.skipIf(!process.env.DATABASE_URL)("order checks in a real Genie turn (s
     expect(preview).toMatchObject({ ok: true, output: { total: 286 } });
     const policy = results[0].message!.parts.find((p) => p.type === "data-policy");
     expect(policy && "data" in policy ? (policy.data as { limit?: number }).limit : null).toBe(300);
+  });
+
+  it("yes to a preview that showed the over-budget warning places the order (Genie sends budget_ack)", async () => {
+    const placeLatest = (h: GenieMessage[]) => ({ confirmation_id: latestConfirmationId(h)!.id, budget_ack: false }); // the model forgets it
+    const { userId, results } = await conversation([
+      { text: "a mysore masala dosa please", frame: { kind: "new_order", target: "mysore masala dosa", target_type: "dish" }, steps: [{ tool: "add_to_cart", args: { dish_id: "D0001" } }, { tool: "preview_order" }, { text: "₹343 is over your ₹300 budget. Reply yes." }] },
+      { text: "yes", steps: [{ tool: "place_order", args: placeLatest }, { text: "Placed." }] },
+    ], { budget: 300 });
+    expect(results[0].tools.find((t) => t.toolName === "preview_order")).toMatchObject({ ok: true, output: { requires_budget_ack: true } });
+    expect(results[1].tools.find((t) => t.toolName === "place_order")).toMatchObject({ ok: true, output: { status: "PLACED" } });
+    expect(await getDb().select().from(schema.orders).where(eq(schema.orders.userId, userId))).toHaveLength(1);
   });
 
   it("a cart over the limit is not previewed (no confirmation id); cheaper options are offered; 'anyway' lets it through", async () => {

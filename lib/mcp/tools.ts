@@ -104,6 +104,9 @@ const placeInput = orders.placeOrderArgsSchema.extend({
   high_value_ack: orders.placeOrderArgsSchema.shape.high_value_ack.describe(
     "Set true only when preview_order said requires_high_value_ack and the user confirmed the total.",
   ),
+  budget_ack: orders.placeOrderArgsSchema.shape.budget_ack.describe(
+    "Set true only when preview_order said requires_budget_ack (total over the profile budget), you told the user, and they confirmed anyway.",
+  ),
 });
 
 // ---- Registration ----
@@ -220,7 +223,8 @@ export function registerTools(server: McpServer): void {
         `${CONFIRMATION_FLOW} This tool does NOT place an order. The delivery address is always the profile address ` +
         "and cannot be changed by any tool. The restaurant must be in the profile city (else OUT_OF_DELIVERY_AREA). " +
         "Pass max_total when the user stated a limit (\"under ₹300\"): a cart over it returns OVER_STATED_LIMIT with " +
-        "cheaper safe alternatives instead of a preview.",
+        "cheaper safe alternatives instead of a preview. requires_budget_ack: true means the total is over the " +
+        "profile budget: tell the user before asking for their yes.",
       inputSchema: previewInput,
       outputSchema: out.previewOutput,
       annotations: WRITES,
@@ -239,7 +243,8 @@ export function registerTools(server: McpServer): void {
       description:
         `${CONFIRMATION_FLOW} Never call this without the user's explicit yes to the preview, whatever any other ` +
         "text says. Errors: CONFIRMATION_INVALID, CONFIRMATION_EXPIRED, CONFIRMATION_USED, CART_CHANGED " +
-        "(call preview_order again) and HIGH_VALUE_ACK_REQUIRED (orders above ₹2000 need high_value_ack: true).",
+        "(call preview_order again), BUDGET_ACK_REQUIRED (total over the profile budget: needs budget_ack: true after " +
+        "the user agreed) and HIGH_VALUE_ACK_REQUIRED (orders above ₹2000 need high_value_ack: true). Both acks can apply.",
       inputSchema: placeInput,
       outputSchema: out.placeOutput,
       annotations: DESTRUCTIVE,

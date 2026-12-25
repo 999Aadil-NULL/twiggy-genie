@@ -18,7 +18,7 @@ import { AllProvidersExhaustedError, getModel, QUOTA_MESSAGE } from "./model";
 import { trimForModel } from "./trim";
 import { normaliseDiet } from "../commerce/diet";
 import { countOrders } from "../commerce/orders";
-import { orderQuantity, waivesLimit, withOrderQuantity, withStatedLimit } from "./order-checks";
+import { answeredPreview, budgetAckGiven, orderQuantity, waivesLimit, withBudgetAck, withOrderQuantity, withStatedLimit } from "./order-checks";
 import {
   allowedToolNames,
   decide,
@@ -86,6 +86,7 @@ const SYSTEM_PROMPT = `You are Genie, the food-ordering assistant for Twiggy.
 - If a search result has empty_reason, tell the user that reason as given; never guess another one.
 - To order: add_to_cart, then preview_order, show the preview, and wait for the user's explicit yes. Never say an order is placed unless place_order succeeded.
 - If the preview says requires_high_value_ack, the user must confirm the amount again before place_order with high_value_ack: true.
+- If the preview says requires_budget_ack (OVER_PROFILE_BUDGET), tell the user the total is over their budget when you ask for their yes.
 - Ask at most one clarifying question per turn.
 - Always mention the total in ₹ and the ETA in minutes. Reply in the language the user wrote in: English by default, Hinglish only if they wrote Hinglish. Be brief.`;
 
@@ -374,8 +375,11 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         // their stated limit unless they waive it this turn.
         const maxTotal = waivesLimit(latestText) ? null : asked.maxTotal;
         const checked = withStatedLimit(withOrderQuantity(pick(allTools, allowed), orderQuantity(asked.quantity)), maxTotal);
+        // A yes to a preview that showed the over-budget warning is the budget acknowledgement.
+        const answered = answeredPreview(input.messages, input.action?.type === "confirm" ? input.action.confirmation_id : undefined);
+        const budgetAck = budgetAckGiven(confirmed, answered);
         const tools = withTimings(
-          guardHighValueAck(checked, isHighValueAck(latestText, input.action)),
+          guardHighValueAck(withBudgetAck(checked, budgetAck), isHighValueAck(latestText, input.action)),
           (toolCallId, ms) => writer.write({ type: "data-tool-ms", data: { toolCallId, ms } }),
         );
 

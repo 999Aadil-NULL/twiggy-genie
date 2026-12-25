@@ -115,6 +115,7 @@ export const previewOutput = z.object({
   eta_minutes: z.number().int(),
   delivery_address: z.object({ label: z.string(), lat: z.number(), lng: z.number() }),
   warnings: z.array(z.string()),
+  requires_budget_ack: z.boolean(),
   requires_high_value_ack: z.boolean(),
   instructions: z.string(),
 });
