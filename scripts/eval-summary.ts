@@ -8,7 +8,11 @@ const read = (file: string) => JSON.parse(readFileSync(file, "utf8"));
 const sampleIds = (JSON.parse(readFileSync("twiggy_genie_v1/intents.json", "utf8")) as { id: number }[])
   .filter((i) => i.id <= 25)
   .map((i) => `S${i.id}#1`);
-const extraIds = (JSON.parse(readFileSync("scripts/intents.extra.json", "utf8")) as { id: string }[]).map((i) => `${i.id}#1`);
+// labelled_only: added after the counted eval and run only as labelled rows (Hinglish X15–X19),
+// so they are not part of the counted totals. Drop the flag once a full run records them.
+const extraIds = (JSON.parse(readFileSync("scripts/intents.extra.json", "utf8")) as { id: string; labelled_only?: boolean }[])
+  .filter((i) => !i.labelled_only)
+  .map((i) => `${i.id}#1`);
 const allKeys = [...sampleIds, ...extraIds];
 
 const baseline = read(baselineFile);

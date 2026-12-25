@@ -65,6 +65,9 @@ type Intent = {
   profile: Record<string, unknown>;
   expect: Expect;
   sim_answer?: string;
+  // Added after the counted eval (Hinglish X15–X19): runs only when named with --only, and is
+  // never part of the counted totals. Drop the flag to make it part of a full run.
+  labelled_only?: boolean;
 };
 
 function loadIntents(): Intent[] {
@@ -281,12 +284,14 @@ async function main() {
   const done = new Set(
     runLabel ? (results.labelled ?? []).filter((r) => r.label === runLabel).map((r) => r.key) : results.records.map((r) => r.key),
   );
-  const allIntents = loadIntents();
+  const loaded = loadIntents();
+  const allIntents = loaded.filter((i) => !i.labelled_only);
   // --rerun-failed: the intents that failed in the given baseline, or that it never ran.
   const baseline: Results | null = rerunFailedOf ? JSON.parse(readFileSync(rerunFailedOf, "utf8")) : null;
   const passedInBaseline = new Set(baseline?.records.filter((r) => r.score.success).map((r) => r.key) ?? []);
   const intents = baseline ? allIntents.filter((i) => !passedInBaseline.has(i.key)) : allIntents;
-  const selected = intents.slice(from - 1, to).filter((i) => onlyKeys.length === 0 || onlyKeys.includes(i.key));
+  const named = loaded.filter((i) => i.labelled_only && onlyKeys.includes(i.key));
+  const selected = [...intents.slice(from - 1, to), ...named].filter((i) => onlyKeys.length === 0 || onlyKeys.includes(i.key));
   console.info(`[eval] ${selected.length} of ${intents.length} intents, ${done.size} already in ${outFile}, ${rpm} LLM calls/min max`);
 
   let stoppedForQuota = false;
