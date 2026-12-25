@@ -99,7 +99,9 @@ function DeveloperSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean
       <span aria-hidden className={`relative h-4 w-7 rounded-full transition-colors ${on ? "bg-paprika-dark" : "bg-line"}`}>
         <span className={`absolute top-0.5 size-3 rounded-full bg-surface shadow transition-all ${on ? "left-3.5" : "left-0.5"}`} />
       </span>
-      Developer view
+      {/* Phones: a shorter label, so the trace title keeps its line. */}
+      <span className="max-sm:hidden">Developer view</span>
+      <span className="sm:hidden">Dev view</span>
     </button>
   );
 }
@@ -152,7 +154,7 @@ export function ToolTraceView({
               {retries.length ? <span className="rounded-full bg-[#fdf0dc] px-2 py-0.5 text-[#7a4a06]">{retries.length} retr{retries.length === 1 ? "y" : "ies"}</span> : null}
             </>
           ) : (
-            <span className="font-medium">
+            <span className="whitespace-nowrap font-medium">
               What Genie did{summary.calls ? ` · ${summary.calls} step${summary.calls === 1 ? "" : "s"}` : ""}
             </span>
           )}
