@@ -128,6 +128,16 @@ describe.skipIf(!process.env.DATABASE_URL)("chat history (DB)", async () => {
     expect((await history.latestChat(owner))?.messages[0]).toEqual(userText("u1", "secret order"));
   });
 
+  it("without history (e.g. the chat tables are missing) a turn gets no session instead of failing; NOT_FOUND still refuses", async () => {
+    const userId = await newUser();
+    const broken = async () => { throw new Error('relation "chat_sessions" does not exist'); };
+    expect(await history.sessionForTurn(userId, null, broken)).toBeNull();
+    const own = await history.createSession(userId);
+    expect(await history.sessionForTurn(userId, own)).toBe(own);
+    const stranger = await newUser();
+    expect((await caught(() => history.sessionForTurn(stranger, own))).code).toBe("NOT_FOUND");
+  });
+
   it("keeps at most the last MAX_STORED_MESSAGES messages", async () => {
     const userId = await newUser();
     const session = await history.createSession(userId);
