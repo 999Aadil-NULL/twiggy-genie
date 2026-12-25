@@ -1,6 +1,6 @@
 # HANDOFF.md: live project state
 
-_Last updated: 25 Dec 2026, afternoon (Part A/C pushed; post-fix eval finished: 34/39, 0 violations; null-schema bug found by the eval and fixed; simulator v2; live smoke pending)_
+_Last updated: 25 Dec 2026, afternoon (Part A/C pushed; post-fix eval finished: 34/39, 0 violations; null-schema bug found by the eval and fixed; simulator v2; production smoke 52/52)_
 
 ## Done
 - Research and spec: `RESEARCH.md`, `MASTER_GUIDE.md`, `CLAUDE.md`, `PROMPTS.md`.
@@ -147,6 +147,7 @@ _Last updated: 25 Dec 2026, afternoon (Part A/C pushed; post-fix eval finished: 
   - `pnpm mcp:smoke --base-url http://localhost:3000` (test branch): **52/52** in both eras, incl. the stated-limit trap (OVER_STATED_LIMIT, 3 alternatives) and the budget trap (requires_budget_ack → BUDGET_ACK_REQUIRED → PLACED with budget_ack).
   - Part B eval: finished (numbers above). It found a production bug: `max_total: null` rejected by Groq's schema check (main example at the top of the failure log; fix `1b9fb22`). The run also stopped once on a local DNS outage (13:57 IST) and was resumed.
   - Simulator v2 (`lib/eval/simulator.ts`, tests `tests/eval-simulator.test.ts`): picks the first offered option, then says yes at the preview; every record carries `simulator`. `--only <keys> --label "<name>"` records separately labelled rows (`results.labelled`), listed in the summary and never counted (test in `tests/eval-score.test.ts`). `HeadlessTurn.options` carries the policy's quick options. Disclosed in evals/notes.md.
+  - **Production smoke** (`pnpm mcp:smoke --base-url https://twiggy-genie-seven-jet.vercel.app`, after the eval, deployment of `3d2e3a6` live): first run 50/52: modern-era `track_order` got a client-side `fetch failed` (network), and `cancel_order` then found the simulated order already PREPARING (ORDER_NOT_CANCELLABLE, a knock-on of the delay). Rerun: **52/52**, incl. the stated-limit and budget traps in both eras.
   - Production domain: **https://twiggy-genie-seven-jet.vercel.app** (human, 25 Dec). twiggy-genie.vercel.app is someone else's app; the -terminators10 URL is a protected deployment URL. README.md doesn't exist yet (M8); the live URL goes there.
 - **25 Dec: Part C (landing restructure, no LLM)** (`470b15c`): hero = the plain sentence, chat mock (trace header without the provider name, blocked label "Blocked: contains peanut"), **Try Genie** + **For developers** → How it works (3 steps) → Why it's safe (4 tiles + muted "How:" line) → Works in any AI assistant → Results (3 numbers + method link to evals/summary.md + quota note) → For developers (three pieces, MCP URL, eval curl, snippets, README/ARCHITECTURE/GitHub links). UI_GUIDE §5 rewritten to match. Layout checked at **1280, 1440, 1920**: no horizontal scroll, nothing past the viewport, no clipped text (headless Chrome, local script; screenshots only in the scratchpad, not docs). `pnpm build` passes.
 
@@ -216,10 +217,9 @@ _Last updated: 25 Dec 2026, afternoon (Part A/C pushed; post-fix eval finished: 
 | 23 Dec | esbuild allowed to run its install script (`pnpm-workspace.yaml` `allowBuilds`); needed by tsx/drizzle-kit/vitest | `pnpm-workspace.yaml` |
 
 ## Next exact step
-1. `pnpm mcp:smoke --base-url https://twiggy-genie-seven-jet.vercel.app` (production; the deployment of the latest push must be live) and record the result here. Never use twiggy-genie.vercel.app (someone else's app) or the protected -terminators10 URL.
-2. M8 docs (human: "M8 writes them today"): README.md and ARCHITECTURE.md, with the live URL https://twiggy-genie-seven-jet.vercel.app, the eval numbers from evals/summary.md, and the null-schema bug as the "eval found a production bug" example. The landing's README/ARCHITECTURE links point at them.
-3. Open (needs a human decision, see Open questions): retry a step when the provider rejects a malformed tool call.
-4. The human takes the final desktop screenshots on the live site. Then M7 part 2 = responsive mobile + PWA (UI_GUIDE.md §9) and the rest of Prompt 8 (Hinglish bonus), only when asked.
+1. M8 docs (human: "M8 writes them today"): README.md and ARCHITECTURE.md, with the live URL https://twiggy-genie-seven-jet.vercel.app, the eval numbers from evals/summary.md, and the null-schema bug as the "eval found a production bug" example. The landing's README/ARCHITECTURE links point at them.
+2. Open (needs a human decision, see Open questions): retry a step when the provider rejects a malformed tool call.
+3. The human takes the final desktop screenshots on the live site. Then M7 part 2 = responsive mobile + PWA (UI_GUIDE.md §9) and the rest of Prompt 8 (Hinglish bonus), only when asked.
 
 To rerun evals later (simulator v2 throughout): `EVAL_RPM=2 pnpm eval --base-url http://localhost:3000 --n 25 --extra --test` (server on the test branch); `--only <keys> --label "<name>"` records a separately labelled row that is never counted.
 
