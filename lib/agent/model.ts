@@ -1,7 +1,9 @@
 // Free-tier LLM fallback chain (MASTER_GUIDE §2 "LLM budget").
 // LLM_CHAIN = "google:<model>,groq:<model>,openrouter:<model>" (ids live only in env).
 // Each model call (one agent step) tries providers in order: on a quota error it retries
-// once (honouring retry-after), then moves to the next provider for that call.
+// once (honouring retry-after), then moves to the next provider for that call. A malformed
+// tool call (the provider rejects or can't parse the call the model made) is retried once,
+// on the next provider, for that step only (human decision, 25 Dec).
 import { createGoogle } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -75,6 +77,47 @@ export function isUnavailableError(error: unknown): boolean {
   return status >= 500 || status === 404;
 }
 
+// The model produced a tool call the provider rejected or couldn't parse (eval 25 Dec: Groq
+// "Failed to parse tool call arguments as JSON", "tool call validation failed: … not in
+// request.tools" for a tool named "preview_order<|channel|>commentary").
+const MALFORMED_TOOL_CALL = /tool call validation failed|failed to parse tool call|tool_use_failed|not in request\.tools|invalid tool call/i;
+export function isMalformedToolCallError(error: unknown): boolean {
+  const body = APICallError.isInstance(error) ? (error.responseBody ?? "") : "";
+  const message = error instanceof Error ? error.message : String(error);
+  return MALFORMED_TOOL_CALL.test(`${message} ${body}`);
+}
+
+// Holds a stream's first chunks back until text starts (or the step ends), so an error the
+// provider sends before that can still be retried elsewhere: nothing has reached the user yet.
+// Tool calls only complete at the end of a step, so a tool-calling step is held whole.
+// Throws that error; otherwise returns a stream that replays the held chunks, then the rest.
+type StreamPart = { type: string; error?: unknown };
+export async function holdUntilText<T extends StreamPart>(stream: ReadableStream<T>): Promise<ReadableStream<T>> {
+  const reader = stream.getReader();
+  const held: T[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value.type === "error" && isMalformedToolCallError(value.error)) {
+      await reader.cancel().catch(() => undefined);
+      throw value.error;
+    }
+    held.push(value);
+    if (value.type === "text-delta") break;
+  }
+  return new ReadableStream<T>({
+    start(controller) {
+      for (const chunk of held) controller.enqueue(chunk);
+    },
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) controller.close();
+      else controller.enqueue(value);
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}
+
 // How long to wait before the single retry; null = don't retry (wait too long).
 export function retryDelayMs(error: unknown, maxWaitMs = MAX_RETRY_WAIT_MS): number | null {
   const header = APICallError.isInstance(error) ? error.responseHeaders?.["retry-after"] : undefined;
@@ -92,6 +135,8 @@ type FallbackOptions = {
   // Called with each backoff after a provider's 429 (retry-after), so evals can report
   // "quota wait" apart from latency.
   onQuotaWait?: (label: string, ms: number) => void;
+  // Called when a provider's tool call was malformed and the step moves to the next provider.
+  onRejected?: (label: string, ms: number, reason: string) => void;
   createModel?: (entry: ChainEntry) => Model; // tests inject fakes
   // Providers that ran out of quota earlier in this request; shared by every model of the
   // request so later steps skip them instead of waiting on another failed retry.
@@ -115,6 +160,7 @@ export function createFallbackModel(chain: ChainEntry[], options: FallbackOption
 
   async function withFallback<T>(call: (model: Model) => PromiseLike<T>): Promise<T> {
     const attempts: string[] = [];
+    let malformedRetried = false; // one malformed-tool-call retry per step
     for (const entry of chain) {
       if (exhausted.has(entry.label)) continue;
       for (let attempt = 1; attempt <= 2; attempt++) {
@@ -129,6 +175,14 @@ export function createFallbackModel(chain: ChainEntry[], options: FallbackOption
           attempts.push(`${entry.label}#${attempt}`);
           const reason = (error instanceof Error ? error.message : String(error)).slice(0, 120);
           console.warn(`[genie] ${entry.label} failed after ${Date.now() - started} ms: ${reason}`);
+          if (isMalformedToolCallError(error)) {
+            // Retry this step once on the next provider; this one stays usable for later steps.
+            if (malformedRetried) throw error;
+            malformedRetried = true;
+            console.warn(`[genie] ${entry.label} made a malformed tool call; retrying the step on the next provider`);
+            options.onRejected?.(entry.label, Date.now() - started, reason);
+            break;
+          }
           if (isUnavailableError(error)) {
             console.warn(`[genie] ${entry.label} unavailable (${(error as APICallError).statusCode}); next provider`);
             exhausted.add(entry.label);
@@ -155,7 +209,13 @@ export function createFallbackModel(chain: ChainEntry[], options: FallbackOption
     modelId: chain.map((entry) => entry.label).join(","),
     supportedUrls: {},
     doGenerate: (params: CallOptions) => withFallback((model) => model.doGenerate(params)),
-    doStream: (params: CallOptions) => withFallback((model) => model.doStream(params)),
+    // A stream counts as served once its first text arrives (or the step ends) without a
+    // malformed tool call, so such a call can still go to the next provider.
+    doStream: (params: CallOptions) =>
+      withFallback(async (model) => {
+        const result = await model.doStream(params);
+        return { ...result, stream: await holdUntilText(result.stream) };
+      }),
   } as Model;
 }
 
@@ -164,7 +224,8 @@ export function getModel(
   onServed?: (label: string, ms: number) => void,
   exhausted?: Set<string>,
   onQuotaWait?: (label: string, ms: number) => void,
+  onRejected?: (label: string, ms: number, reason: string) => void,
 ): Model {
   const maxRetryWaitMs = Number(process.env.LLM_MAX_RETRY_WAIT_MS) || undefined;
-  return createFallbackModel(parseChain(process.env.LLM_CHAIN), { onServed, exhausted, maxRetryWaitMs, onQuotaWait });
+  return createFallbackModel(parseChain(process.env.LLM_CHAIN), { onServed, exhausted, maxRetryWaitMs, onQuotaWait, onRejected });
 }

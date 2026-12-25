@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   AllProvidersExhaustedError,
   createFallbackModel,
+  holdUntilText,
+  isMalformedToolCallError,
   parseChain,
   retryDelayMs,
   type ChainEntry,
@@ -118,5 +120,94 @@ describe("createFallbackModel", () => {
       sleep: noSleep,
     });
     await expect(call(model)).rejects.toBeInstanceOf(AllProvidersExhaustedError);
+  });
+});
+
+// Malformed tool calls (human decision, 25 Dec): retry the step once on the next provider.
+const malformed = (message: string) => new Error(message);
+const PARSE_FAIL = "Failed to parse tool call arguments as JSON";
+const CHANNEL_LEAK = "tool call validation failed: attempted to call tool 'preview_order<|channel|>commentary' which was not in request.tools";
+
+// A fake provider whose doStream sends the given chunks (an error chunk mid-stream, like Groq).
+function streamingModels(scripts: Record<string, { type: string; [k: string]: unknown }[][]>, calls: string[]) {
+  return (entry: ChainEntry) =>
+    ({
+      doStream: async () => {
+        calls.push(entry.label);
+        const chunks = scripts[entry.provider].shift() ?? [{ type: "text-delta", delta: `from ${entry.label}` }, { type: "finish" }];
+        return { stream: new ReadableStream({ start: (c) => { for (const chunk of chunks) c.enqueue(chunk); c.close(); } }) };
+      },
+    }) as unknown as Model;
+}
+async function readAll(stream: ReadableStream<any>) {
+  const out: any[] = [];
+  const reader = stream.getReader();
+  for (;;) { const { done, value } = await reader.read(); if (done) return out; out.push(value); }
+}
+
+describe("malformed tool calls", () => {
+  it("recognises the provider errors seen in the eval", () => {
+    expect(isMalformedToolCallError(malformed(PARSE_FAIL))).toBe(true);
+    expect(isMalformedToolCallError(malformed(CHANNEL_LEAK))).toBe(true);
+    expect(isMalformedToolCallError(apiError(400))).toBe(false);
+    expect(isMalformedToolCallError(apiError(429))).toBe(false);
+  });
+
+  it("a thrown malformed call is retried once on the next provider; both attempts are reported", async () => {
+    const calls: string[] = [];
+    const rejected: string[] = [];
+    const served: string[] = [];
+    const model = createFallbackModel(chain, {
+      createModel: fakeModels({ google: [malformed(PARSE_FAIL)], groq: [], openrouter: [] }, calls),
+      sleep: noSleep,
+      onRejected: (label) => rejected.push(label),
+      onServed: (label) => served.push(label),
+    });
+    expect(await model.doGenerate({} as never)).toEqual({ served: "groq:q-model" });
+    expect(calls).toEqual(["google:g-model", "groq:q-model"]);
+    expect(rejected).toEqual(["google:g-model"]);
+    expect(served).toEqual(["groq:q-model"]);
+  });
+
+  it("an error chunk in the stream before any text is retried on the next provider", async () => {
+    const calls: string[] = [];
+    const rejected: string[] = [];
+    const model = createFallbackModel(chain, {
+      createModel: streamingModels({ google: [[{ type: "stream-start" }, { type: "error", error: malformed(CHANNEL_LEAK) }]], groq: [], openrouter: [] }, calls),
+      sleep: noSleep,
+      onRejected: (label) => rejected.push(label),
+    });
+    const { stream } = await model.doStream({} as never);
+    const chunks = await readAll(stream);
+    expect(chunks.map((c) => c.type)).toEqual(["text-delta", "finish"]);
+    expect(chunks[0].delta).toBe("from groq:q-model");
+    expect(calls).toEqual(["google:g-model", "groq:q-model"]);
+    expect(rejected).toEqual(["google:g-model"]);
+  });
+
+  it("only once per step: a second malformed call surfaces the error", async () => {
+    const calls: string[] = [];
+    const model = createFallbackModel(chain, {
+      createModel: fakeModels({ google: [malformed(PARSE_FAIL)], groq: [malformed(PARSE_FAIL)], openrouter: [] }, calls),
+      sleep: noSleep,
+    });
+    await expect(model.doGenerate({} as never)).rejects.toThrow(PARSE_FAIL);
+    expect(calls).toEqual(["google:g-model", "groq:q-model"]);
+  });
+
+  it("the provider is not marked exhausted: the next step starts with it again", async () => {
+    const calls: string[] = [];
+    const exhausted = new Set<string>();
+    const models = fakeModels({ google: [malformed(PARSE_FAIL)], groq: [], openrouter: [] }, calls);
+    await createFallbackModel(chain, { createModel: models, sleep: noSleep, exhausted }).doGenerate({} as never);
+    await createFallbackModel(chain, { createModel: models, sleep: noSleep, exhausted }).doGenerate({} as never);
+    expect(calls).toEqual(["google:g-model", "groq:q-model", "google:g-model"]);
+    expect(exhausted.size).toBe(0);
+  });
+
+  it("holdUntilText replays held chunks and passes later ones through; errors after text are not retried", async () => {
+    const source = new ReadableStream({ start: (c) => { c.enqueue({ type: "reasoning" }); c.enqueue({ type: "text-delta" }); c.enqueue({ type: "error", error: malformed(PARSE_FAIL) }); c.close(); } });
+    const chunks = await readAll(await holdUntilText(source as ReadableStream<{ type: string }>));
+    expect(chunks.map((c) => c.type)).toEqual(["reasoning", "text-delta", "error"]);
   });
 });
