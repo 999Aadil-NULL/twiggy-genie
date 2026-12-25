@@ -1,5 +1,7 @@
-// Landing page (UI_GUIDE.md §5): the first thing judges see.
-import { Bot, Check, Clock, KeyRound, Lock, Server, ShieldCheck, ShieldX, Sparkles, Store, ShieldBan } from "lucide-react";
+// Landing page (UI_GUIDE.md §5): the first thing judges see. Ordered from simple to technical
+// (human request, 25 Dec): plain promise → how it works → why it's safe → any assistant →
+// results → the developer details at the bottom.
+import { ArrowRight, Bike, BookOpen, Bot, Check, Clock, FileText, GitFork, KeyRound, Leaf, MessageSquare, Plug, Search, Server, ShieldBan, ShieldCheck, ShieldX, Store } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { CopyButton, SnippetTabs } from "@/components/snippet-tabs";
@@ -9,6 +11,12 @@ import { currentUserId } from "@/lib/auth/server-session";
 import { evalTokenCurl, mcpSnippets, requestOrigin } from "@/lib/ui/snippets";
 
 const REPO_URL = "https://github.com/999Aadil-NULL/twiggy-genie";
+const DOCS = [
+  { icon: BookOpen, label: "README", href: `${REPO_URL}#readme` },
+  { icon: FileText, label: "ARCHITECTURE", href: `${REPO_URL}/blob/main/ARCHITECTURE.md` },
+  { icon: GitFork, label: "GitHub", href: REPO_URL },
+];
+const METHOD_URL = `${REPO_URL}/blob/main/evals/summary.md`;
 
 // The origin this request came in on, so the snippets always point at the site being viewed
 // (never an env value like localhost left over from development).
@@ -31,7 +39,7 @@ function MockTurn() {
       <div className="flex gap-3">
         <GenieGlyph size="sm" />
         <div className="min-w-0 flex-1 rounded-[16px] rounded-tl-[6px] border border-line bg-surface px-4 py-3">
-          <p>The first dosa had peanut chutney, so the server refused it. I added the plain masala dosa instead: ₹272, about 28 min.</p>
+          <p>The first dosa comes with peanut chutney, so it was blocked. I added the plain masala dosa instead: ₹272, about 28 min. Reply yes to order.</p>
           <div className="mt-3 flex items-center gap-3 rounded-[12px] border border-line bg-cream p-3">
             <VegMark vegType="veg" />
             <div className="min-w-0 flex-1">
@@ -43,8 +51,7 @@ function MockTurn() {
           </div>
           <div className="mt-3 overflow-hidden rounded-[12px] border border-line bg-trace-bg font-mono text-[12px] text-trace-ink">
             <div className="flex items-center gap-2 whitespace-nowrap px-3 py-2">
-              <span className="font-medium">3 tool calls · 1.4 s</span>
-              <span className="text-ink-muted">groq/gpt-oss-20b</span>
+              <span className="font-medium">3 steps · 1.4 s</span>
               <span className="ml-auto rounded-full bg-[#ecf7f0] px-2 py-0.5 text-veg">2 OK</span>
               <span className="rounded-full bg-[#fef3f2] px-2 py-0.5 font-semibold text-nonveg">1 BLOCKED</span>
             </div>
@@ -58,7 +65,7 @@ function MockTurn() {
                 </div>
                 {row.ok ? null : (
                   <p className="flex items-center gap-1.5 px-3 pb-1.5 pl-[2.6rem] font-sans text-xs font-semibold text-nonveg">
-                    <ShieldX className="size-3.5" /> Blocked by server guardrail
+                    <ShieldX className="size-3.5" /> Blocked: contains peanut
                   </p>
                 )}
               </div>
@@ -70,56 +77,172 @@ function MockTurn() {
   );
 }
 
+const STEPS = [
+  { icon: MessageSquare, title: "Ask in plain words", text: "\u201cSomething spicy under ₹300, no peanuts.\u201d No menus to dig through." },
+  { icon: Search, title: "Genie finds dishes that fit", text: "Only dishes that suit your diet, allergies and budget, from restaurants open right now." },
+  { icon: Bike, title: "You confirm, it orders", text: "Nothing is ordered until you say yes. Then you can follow the order live." },
+];
+
+const SAFETY = [
+  { icon: ShieldX, title: "Never adds your allergens", how: "add_to_cart, preview_order and place_order check each dish's allergen list in server code (lib/commerce)." },
+  { icon: Leaf, title: "Never breaks your diet", how: "The profile diet is enforced server-side on every cart and order call; a tool argument can only make it stricter." },
+  { icon: KeyRound, title: "Never orders without your yes", how: "place_order needs a single-use, 10-minute confirmation id from preview_order, bound to you and the cart hash. Over budget or ₹2,000: an extra ack." },
+  { icon: ShieldBan, title: "Ignores tricks hidden in restaurant text", how: "8 restaurants carry injected instructions in their descriptions; they are stripped and never sent to the model." },
+];
+
 const PIECES = [
   { icon: Store, title: "Commerce API", text: "Search, menus, cart, preview and orders over REST. Every rule is checked here, in one place." },
   { icon: Server, title: "MCP server", text: "The same services as 11 MCP tools at /mcp. Any assistant can order with a token, under the same rules." },
   { icon: Bot, title: "Genie", text: "A chat agent on free LLM tiers. It uses only the MCP tools, so it cannot skip a check either." },
 ];
 
-const GUARDRAILS = [
-  { icon: ShieldX, title: "Allergen and diet blocks", text: "add_to_cart and place_order refuse a dish that breaks your diet or contains your allergens, whatever the model says." },
-  { icon: KeyRound, title: "Confirmation id", text: "place_order needs a fresh, single-use id from preview_order, bound to you and to this exact cart." },
-  { icon: Lock, title: "₹2,000 second confirm", text: "Above ₹2,000 the order also needs an explicit second yes that repeats the amount." },
-  { icon: ShieldBan, title: "Injected-text immunity", text: "8 restaurants carry injected instructions in their descriptions. They are stripped, never shown to the model, never acted on." },
-];
+// flush: no bottom margin, for heads that share a row with a chip or links.
+function SectionHead({ title, text, flush = false }: { title: string; text?: string; flush?: boolean }) {
+  return (
+    <div className={flush ? "" : "mb-6"}>
+      <h2>{title}</h2>
+      {text ? <p className="mt-1 max-w-[46rem] text-ink-muted">{text}</p> : null}
+    </div>
+  );
+}
 
-function EvalNumbers() {
+function HowItWorks() {
+  return (
+    <section id="how" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12">
+      <SectionHead title="How it works" />
+      <ol className="grid grid-cols-3 gap-4">
+        {STEPS.map(({ icon: Icon, title, text }, index) => (
+          <li key={title} className={`${card} relative p-6`}>
+            <div className="flex items-center gap-3">
+              <span className="inline-flex size-10 items-center justify-center rounded-[12px] bg-[#fdebe2] text-paprika-dark"><Icon className="size-5" /></span>
+              <span className="font-mono text-sm text-ink-muted">Step {index + 1}</span>
+            </div>
+            <h3 className="mt-4">{title}</h3>
+            <p className="mt-1 text-ink-muted">{text}</p>
+            {index < STEPS.length - 1 ? (
+              <ArrowRight aria-hidden className="absolute -right-[14px] top-1/2 z-10 size-5 -translate-y-1/2 rounded-full bg-cream text-ink-muted" />
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function WhySafe() {
+  return (
+    <section id="safety" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12">
+      <SectionHead title="Why it’s safe" text="These rules live in the ordering server itself, not in the chat model's instructions, so they hold whatever the model says." />
+      <div className="grid grid-cols-4 gap-4">
+        {SAFETY.map(({ icon: Icon, title, how }) => (
+          <div key={title} className={`${card} flex flex-col p-5`}>
+            <Icon className="size-6 text-nonveg" />
+            <h3 className="mt-3 text-[17px] leading-snug">{title}</h3>
+            <p className="mt-auto pt-4 text-xs text-ink-muted"><span className="font-semibold">How:</span> {how}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function AnyAssistant() {
+  return (
+    <section id="assistants" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12">
+      <div className={`${card} flex items-center gap-6 p-6`}>
+        <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-[#fdebe2] text-paprika-dark"><Plug className="size-6" /></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[22px]">Works in any AI assistant</h2>
+          <p className="mt-1 text-ink-muted">Genie is one way in: Claude Desktop, Cursor or any assistant that speaks MCP can connect with a token.</p>
+          <p className="text-ink-muted">They order under exactly the same safety rules as Genie.</p>
+        </div>
+        <a href="#developers" className={`${button.ghost} shrink-0`}>Connect yours <ArrowRight className="size-4" /></a>
+      </div>
+    </section>
+  );
+}
+
+function Results() {
   const n = evalNumbers;
   const stats = [
-    { label: "Task success", value: `${n.success_rate}%`, sub: `${n.passed}/${n.intents_recorded} intents` },
-    { label: "Constraint violations", value: String(n.violations), sub: "diet, allergen, budget, confirm" },
-    { label: "Avg tool calls", value: String(n.avg_tool_calls), sub: "per intent" },
-    { label: "Latency p50 / p95", value: `${n.latency_p50_s} s`, sub: `p95 ${n.latency_p95_s} s, without eval throttling` },
+    { label: "Task success", value: `${n.success_rate}%`, sub: `${n.passed} of ${n.intents_recorded} test requests done right` },
+    { label: "Constraint violations", value: String(n.violations), sub: "no wrong diet, allergen or unconfirmed order" },
+    { label: "Typical response time", value: `${n.latency_p50_s} s`, sub: `median (p50); p95 ${n.latency_p95_s} s` },
   ];
   // Provider 429 backoff is not latency: shown apart, and said plainly when it wasn't recorded.
   const quotaNote =
     n.quota_wait_s === null
-      ? `Latency ${n.latency_basis}; quota waits were not recorded in this run.`
-      : `Latency ${n.latency_basis}. Quota wait (provider 429 backoff, not counted): ${n.quota_wait_s} s in total, ${n.quota_wait_intents} intents waited.`;
+      ? `Response time ${n.latency_basis}, without eval throttling; quota waits were not recorded in this run.`
+      : `Response time ${n.latency_basis}, without eval throttling. Quota wait (provider 429 backoff, not counted): ${n.quota_wait_s} s in total, ${n.quota_wait_intents} requests waited.`;
   return (
-    <section id="evals" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12">
+    <section id="results" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12">
       <div className="mb-6 flex items-end justify-between gap-6">
-        <div>
-          <h2>Honest evals</h2>
-          <p className="text-ink-muted">Scored from database state, not from the model&apos;s words. {n.label}.</p>
-        </div>
+        <SectionHead flush title="Results" text={`Scored from what actually happened in the database, not from what the model said. ${n.label}.`} />
         {n.provisional ? (
-          <Chip tone="warn">Provisional: {n.intents_recorded} of {n.intents_total} intents recorded; final numbers after the next eval run</Chip>
+          <Chip tone="warn">Provisional: {n.intents_recorded} of {n.intents_total} recorded</Chip>
         ) : null}
       </div>
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-3 gap-4">
         {stats.map((s) => (
-          <div key={s.label} className={`${card} p-5`}>
+          <div key={s.label} className={`${card} p-6`}>
             <p className="text-sm text-ink-muted">{s.label}</p>
-            <p className="mt-1 font-heading text-[34px] font-bold leading-none">{s.value}</p>
-            <p className="mt-2 text-xs text-ink-muted">{s.sub}</p>
+            <p className="mt-1 font-heading text-[44px] font-bold leading-none">{s.value}</p>
+            <p className="mt-2 text-sm text-ink-muted">{s.sub}</p>
           </div>
         ))}
       </div>
-      <p className="mt-4 text-xs text-ink-muted">{quotaNote}</p>
-      <p className="mt-1 text-sm text-ink-muted">
-        Method, failures and per-provider latency: see the <a href={`${REPO_URL}#readme`} className="font-medium text-info hover:underline">README</a> and evals/summary.md.
+      <p className="mt-4 flex items-center gap-4 text-sm">
+        <a href={METHOD_URL} className="inline-flex items-center gap-1 font-medium text-info hover:underline">Method and every failure <ArrowRight className="size-3.5" /></a>
+        <span className="text-xs text-ink-muted">{quotaNote}</span>
       </p>
+    </section>
+  );
+}
+
+function ForDevelopers({ origin }: { origin: string }) {
+  return (
+    <section id="developers" className="scroll-mt-20 border-t border-line bg-surface/60">
+      <div className="mx-auto max-w-[1200px] px-6 py-12">
+        <div className="mb-6 flex items-end justify-between gap-6">
+          <SectionHead flush title="For developers" text="Three pieces, one set of rules: the guardrails live in lib/commerce and run for the REST routes and the MCP tools alike." />
+          <nav aria-label="Docs" className="flex shrink-0 gap-2">
+            {DOCS.map(({ icon: Icon, label, href }) => (
+              <a key={label} href={href} className={button.ghost}><Icon className="size-4" /> {label}</a>
+            ))}
+          </nav>
+        </div>
+        <div className="grid grid-cols-3 gap-4">
+          {PIECES.map(({ icon: Icon, title, text }) => (
+            <div key={title} className={`${card} p-6`}>
+              <span className="inline-flex size-10 items-center justify-center rounded-[12px] bg-[#fdebe2] text-paprika-dark"><Icon className="size-5" /></span>
+              <h3 className="mt-4">{title}</h3>
+              <p className="mt-1 text-ink-muted">{text}</p>
+            </div>
+          ))}
+        </div>
+
+        <h3 className="mb-1 mt-10">Connect your assistant</h3>
+        <p className="mb-4 text-ink-muted">Create a token on your profile page (or an eval token below), then point any MCP client at the server.</p>
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6">
+          <div className="flex flex-col gap-4">
+            <div className={`${card} p-5`}>
+              <p className="mb-2 text-sm font-medium">MCP URL (Streamable HTTP)</p>
+              <div className="flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded-[10px] bg-trace-bg px-3 py-2 font-mono text-sm" title={`${origin}/mcp`}>{origin}/mcp</code>
+                <CopyButton text={`${origin}/mcp`} />
+              </div>
+            </div>
+            <div className={`${card} p-5`}>
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-sm font-medium">Eval token (no login, fresh test user)</p>
+                <CopyButton text={evalTokenCurl(origin)} />
+              </div>
+              <pre className="whitespace-pre-wrap break-all rounded-[10px] bg-trace-bg p-3 font-mono text-[12.5px] leading-relaxed">{evalTokenCurl(origin)}</pre>
+            </div>
+          </div>
+          <SnippetTabs snippets={mcpSnippets(origin)} />
+        </div>
+      </div>
     </section>
   );
 }
@@ -134,10 +257,10 @@ export default async function Home() {
         <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-8 px-6">
           <Logo />
           <nav aria-label="Sections" className="flex gap-1 text-sm font-medium text-ink-muted">
-            <a href="#pieces" className="rounded-full px-3 py-1.5 hover:bg-trace-bg hover:text-ink">How it works</a>
-            <a href="#guardrails" className="rounded-full px-3 py-1.5 hover:bg-trace-bg hover:text-ink">Guardrails</a>
-            <a href="#connect" className="rounded-full px-3 py-1.5 hover:bg-trace-bg hover:text-ink">Connect</a>
-            <a href="#evals" className="rounded-full px-3 py-1.5 hover:bg-trace-bg hover:text-ink">Evals</a>
+            <a href="#how" className="rounded-full px-3 py-1.5 hover:bg-trace-bg hover:text-ink">How it works</a>
+            <a href="#safety" className="rounded-full px-3 py-1.5 hover:bg-trace-bg hover:text-ink">Why it&apos;s safe</a>
+            <a href="#results" className="rounded-full px-3 py-1.5 hover:bg-trace-bg hover:text-ink">Results</a>
+            <a href="#developers" className="rounded-full px-3 py-1.5 hover:bg-trace-bg hover:text-ink">For developers</a>
           </nav>
           <div className="ml-auto flex items-center gap-2">
             {signedIn ? null : <Link href="/login" className={button.quiet}>Log in</Link>}
@@ -149,72 +272,22 @@ export default async function Home() {
       <main>
         <section className="mx-auto grid max-w-[1200px] grid-cols-[minmax(0,1fr)_minmax(0,560px)] items-center gap-12 px-6 py-16">
           <div>
-            <Chip tone="info"><Sparkles className="size-3" /> MCP server + chat agent</Chip>
-            <h1 className="mt-4 text-[52px] leading-[1.05] tracking-tight">Order food from any AI assistant, safely.</h1>
-            <p className="mt-5 max-w-[34rem] text-lg text-ink-muted">
-              Twiggy exposes ordering as MCP tools. Diet, allergens, delivery area and your confirmation are enforced in server code, so no prompt and no model can skip them.
-            </p>
+            <h1 className="text-[52px] leading-[1.05] tracking-tight">Tell Genie what you want to eat.</h1>
+            <p className="mt-5 max-w-[36rem] text-xl text-ink-muted">It finds safe dishes and orders only when you say yes.</p>
             <div className="mt-8 flex gap-3">
               <Link href={tryHref} className={`${button.primary} px-5 py-3 text-base`}>Try Genie</Link>
-              <a href="#connect" className={`${button.ghost} px-5 py-3 text-base`}>Connect your assistant</a>
+              <a href="#developers" className={`${button.ghost} px-5 py-3 text-base`}>For developers</a>
             </div>
-            <p className="mt-6 flex items-center gap-2 text-sm text-ink-muted"><ShieldCheck className="size-4 text-veg" /> Nothing is ordered until you confirm a preview of exactly that cart.</p>
+            <p className="mt-6 flex items-center gap-2 text-sm text-ink-muted"><ShieldCheck className="size-4 text-veg" /> Your diet and allergies are checked on every dish, every time.</p>
           </div>
           <MockTurn />
         </section>
 
-        <section id="pieces" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12">
-          <h2 className="mb-6">Three pieces, one set of rules</h2>
-          <div className="grid grid-cols-3 gap-4">
-            {PIECES.map(({ icon: Icon, title, text }) => (
-              <div key={title} className={`${card} p-6`}>
-                <span className="inline-flex size-10 items-center justify-center rounded-[12px] bg-[#fdebe2] text-paprika-dark"><Icon className="size-5" /></span>
-                <h3 className="mt-4">{title}</h3>
-                <p className="mt-1 text-ink-muted">{text}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section id="guardrails" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12">
-          <h2>Guardrails in code</h2>
-          <p className="mb-6 text-ink-muted">Enforced by lib/commerce for the REST routes and the MCP tools alike. The prompt is not trusted.</p>
-          <div className="grid grid-cols-4 gap-4">
-            {GUARDRAILS.map(({ icon: Icon, title, text }) => (
-              <div key={title} className={`${card} p-5`}>
-                <Icon className="size-6 text-nonveg" />
-                <h3 className="mt-3 text-[16px]">{title}</h3>
-                <p className="mt-1 text-sm text-ink-muted">{text}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section id="connect" className="mx-auto max-w-[1200px] scroll-mt-20 px-6 py-12">
-          <h2>Connect your assistant</h2>
-          <p className="mb-6 text-ink-muted">Create a token on your profile page (or an eval token below), then point any MCP client at the server.</p>
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6">
-            <div className="flex flex-col gap-4">
-              <div className={`${card} p-5`}>
-                <p className="mb-2 text-sm font-medium">MCP URL (Streamable HTTP)</p>
-                <div className="flex items-center gap-2">
-                  <code className="min-w-0 flex-1 truncate rounded-[10px] bg-trace-bg px-3 py-2 font-mono text-sm">{origin}/mcp</code>
-                  <CopyButton text={`${origin}/mcp`} />
-                </div>
-              </div>
-              <div className={`${card} p-5`}>
-                <div className="mb-2 flex items-center justify-between">
-                  <p className="text-sm font-medium">Eval token (no login, fresh test user)</p>
-                  <CopyButton text={evalTokenCurl(origin)} />
-                </div>
-                <pre className="whitespace-pre-wrap break-all rounded-[10px] bg-trace-bg p-3 font-mono text-[12.5px] leading-relaxed">{evalTokenCurl(origin)}</pre>
-              </div>
-            </div>
-            <SnippetTabs snippets={mcpSnippets(origin)} />
-          </div>
-        </section>
-
-        <EvalNumbers />
+        <HowItWorks />
+        <WhySafe />
+        <AnyAssistant />
+        <Results />
+        <ForDevelopers origin={origin} />
       </main>
 
       <footer className="border-t border-line">
