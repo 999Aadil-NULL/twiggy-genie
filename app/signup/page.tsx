@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthCard, authErrorText, inputClass } from "@/components/auth-card";
+import { PasswordInput } from "@/components/password-input";
 import { AllergenChips, DietControl } from "@/components/profile-fields";
 import { button } from "@/components/ui";
 import { CITIES } from "@/lib/config";
@@ -52,11 +53,7 @@ export default function SignupPage() {
           Email
           <input name="email" type="email" autoComplete="email" required className={inputClass} />
         </label>
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
-          Password
-          <input name="password" type="password" autoComplete="new-password" minLength={8} required aria-describedby="password-hint" className={inputClass} />
-          <span id="password-hint" className="text-xs font-normal text-ink-muted">At least 8 characters.</span>
-        </label>
+        <PasswordInput id="signup-password" autoComplete="new-password" minLength={8} hint="At least 8 characters." />
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           City
           <select name="city" defaultValue="Bengaluru" className={inputClass}>
