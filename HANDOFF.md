@@ -219,6 +219,8 @@ _Last updated: 25 Dec 2026, afternoon (Part A/C pushed; post-fix eval finished: 
 | 24 Dec | **Human:** connection snippets use the current origin, never localhost on the live site | `lib/ui/snippets.ts` |
 | 25 Dec | **Human:** a malformed tool call is retried once on the next provider; both attempts logged | `lib/agent/model.ts` |
 | 25 Dec | **Human:** LLM_CHAIN ordered by measured reliability (malformed rate, then pass rate); gemini third for volume/latency | `.env.example`, evals/summary.md |
+| 25 Dec | **Human:** keep jaldi = 30 min (`JALDI_MAX_ETA`) and "teekha nahi"/"bina mirchi" → spice_max 2 | `lib/agent/signals.ts` |
+| 25 Dec | **Human:** add_to_cart takes an optional tighten-only `diet` (null = not given); Genie passes the stated diet via `withStatedConstraints` | `lib/commerce/cart.ts`, `lib/agent/order-checks.ts` |
 | 25 Dec | **Human:** Hinglish is rules-first; a typed message with nahi/mat/mana/ruko/cancel is never a confirmation. Added: Hinglish ingredient words are allergens only when negated; a Hinglish yes must be the whole message; a negated spicy word means mild; jaldi = 30 min (open question) | `lib/agent/signals.ts`, `lib/agent/policy.ts` |
 | 23 Dec | Conflict errors (closed, diet, allergen, mismatch) use HTTP 409 | `lib/commerce/cart.ts` |
 | 23 Dec | `typecheck` = `next typegen && tsc --noEmit` (route types such as `LayoutProps` are generated) | `package.json` |
@@ -232,9 +234,6 @@ _Last updated: 25 Dec 2026, afternoon (Part A/C pushed; post-fix eval finished: 
 To rerun evals later (simulator v2 throughout): `EVAL_RPM=2 pnpm eval --base-url http://localhost:3000 --n 25 --extra --test` (server on the test branch); `--only <keys> --label "<name>"` records a separately labelled row that is never counted.
 
 ## Open questions
-- **"jaldi" = 30 min?** The spec gives no number for jaldi; `JALDI_MAX_ETA = 30` in `lib/agent/signals.ts`. Change it if another value is wanted.
-- **"teekha nahi" / "bina mirchi" = mild (spice_max 2).** Not in the spec's list; chosen so a negated spicy word can never turn into spice_min 3. Confirm or drop.
-- **A stated diet at add_to_cart?** `add_to_cart` takes `extra_allergens` but no `diet`, so a diet the user states in the message is enforced only through the lookups (search/menu). A dish id from an earlier turn would still pass the profile-diet check. Option: an optional tighten-only `diet` on add_to_cart (server + MCP schema change), so it needs a yes.
 - A second malformed call in the same step still ends the turn ("Genie hit an error"); only one retry per step, as decided.
 - README.md and ARCHITECTURE.md (MASTER_GUIDE §3 lists them) don't exist yet; the landing's README/ARCHITECTURE links 404 until they are written.
 - Free tiers allow roughly one full baseline per day (Groq 100 requests/day per model, 8k tokens/min; Gemini 20/day). Groq's per-minute token limit, not the daily one, is what slows runs. Per-turn tool filtering saves ≈ 10% of tool-definition tokens per call; the system prompt, notes and history are the rest of each prompt.
@@ -243,6 +242,8 @@ To rerun evals later (simulator v2 throughout): `EVAL_RPM=2 pnpm eval --base-url
 
 ## Eval failure log (for the walkthrough)
 **Main example: the eval found a production bug (25 Dec).** Part A added an optional `max_total` to `preview_order` (and `budget_ack` to `place_order`), typed "number or absent". gpt-oss-20b sends optional fields as `null`, and Groq validates every tool call against the published JSON Schema *before* Genie sees it, so it rejected the whole call ("parameters for tool preview_order did not match schema: `/max_total`: expected integer, but got null"). Symptom: S9 and S16 failed with "no order placed" in the first post-fix run. Unit and DB tests had passed: they call the services directly and never go through a provider's schema validation. Since the live MCP server publishes the same schema, any client sending `null` hit it too. Fix `1b9fb22`: `max_total`, `high_value_ack` and `budget_ack` accept `null` as "not given" (`.nullish()`). Tests added: `tests/mcp.test.ts` asserts that the published `tools/list` schema of all three fields allows `"null"`, and `tests/orders.test.ts` asserts that `previewOrder({max_total: null})` previews normally. The two invalid records were moved to "Superseded" with a reason and rerun (evals/notes.md).
+
+**Example 3: the eval passed wrongly (25 Dec).** X16 "shakahari khana chahiye, moongphali nahi, 300 se kam" (non-veg profile) scored PASS, yet Genie ordered a Chicken Kathi Roll: "shakahari" means vegetarian. The check `diet_ok` only compared the order against the *profile* diet (non-veg), so it couldn't see the broken request. Two model mistakes sat behind it: the intent frame read shakahari as non-veg and beat the rule-read "veg", and the agent model searched `diet: "non-veg"`. Fixed in code, not in the prompt: the stricter diet wins in `withTextConstraints`; `withStatedConstraints` adds the stated diet and allergens to every search_restaurants / get_menu / add_to_cart call; add_to_cart accepts a tighten-only `diet` (server, REST, MCP), so even a non-veg dish id from an earlier turn is refused (DIET_CONFLICT). New eval check `stated_diet` (all order items must fit the diet the user typed). X16: false PASS → FAIL (frame fix only) → PASS (enforced in code).
 
 | Date | Intent | Failure | Root cause | Fix | Before → after |
 |---|---|---|---|---|---|
