@@ -243,7 +243,7 @@ Scored from database state on 39 test requests: 34 succeeded with 0 constraint v
 
 ## Next exact step
 1. The human sets `LLM_CHAIN=groq:openai/gpt-oss-120b,groq:qwen/qwen3.8-27b,google:gemini-3.5-flash,groq:openai/gpt-oss-20b,openrouter:google/gemma-4-31b-it:free` in `.env.local` and on Vercel, then redeploys.
-2. After Vercel redeploys: `pnpm mcp:smoke --base-url https://twiggy-genie-seven-jet.vercel.app` (expect 54/54 with the stated-diet check), and the human checks installability on a phone (Chrome "Install app" / Safari "Add to Home Screen") and takes the final screenshots on the live site (add the UI ones to README "Screenshots" and docs/screenshots/INDEX.md).
+2. Check the Vercel firewall (Open questions: challenge mode vs graders' scripts), then after Vercel redeploys: `pnpm mcp:smoke --base-url https://twiggy-genie-seven-jet.vercel.app` (expect 54/54 with the stated-diet check), and the human checks installability on a phone (Chrome "Install app" / Safari "Add to Home Screen") and takes the final screenshots on the live site (add the UI ones to README "Screenshots" and docs/screenshots/INDEX.md).
 3. Submit (MASTER_GUIDE §14): repo URL https://github.com/999Aadil-NULL/twiggy-genie, live URL, the 3-line summary above.
 
 To rerun evals later (simulator v2 throughout): `EVAL_RPM=2 pnpm eval --base-url http://localhost:3000 --n 25 --extra --test` (server on the test branch); `--only <keys> --label "<name>"` records a separately labelled row that is never counted.
