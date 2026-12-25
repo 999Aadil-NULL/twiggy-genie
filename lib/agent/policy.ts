@@ -3,7 +3,8 @@
 // are properties of the program, not of the prompt.
 import { z } from "zod";
 import { matchedTokenCount, parseQuery } from "../commerce/query";
-import { textConstraints } from "./signals";
+import { normaliseDiet, strictestDiet } from "../commerce/diet";
+import { textConstraints, textLimits, type SpiceRange } from "./signals";
 
 // ---- Step A: intent frame (filled by one small structured LLM call) ----
 
@@ -19,7 +20,9 @@ export const intentFrameSchema = z.object({
   diet_override: z.string().nullable(),
   refers_to_cart: z.boolean().describe('True for "make it two", "remove that", "swap the paneer"'),
 });
-export type IntentFrame = z.infer<typeof intentFrameSchema>;
+// spice is not asked of the LLM (one schema field less per call): it comes from the user's
+// words only ("teekha", "kam teekha", "spicy"), see withTextConstraints.
+export type IntentFrame = z.infer<typeof intentFrameSchema> & { spice?: SpiceRange };
 
 // Quota thrift: short, unambiguous track/cancel requests are recognised by rules, so they
 // cost no LLM call. Anything else (or anything negated) still goes to the LLM frame.
@@ -28,12 +31,16 @@ const CANCEL_PATTERN = /\bcancel\b/i;
 // "my order", "the order", "order status", "order kahan hai": the order already placed.
 const ORDER_WORD = /\b(my|the|this|last|latest|current|mera|meri|mere)\s+order\b|\border\s+(status|kahan|kab)\b|\btrack\s+order\b/i;
 const NEGATION = /\b(don'?t|do not|not|never|mat|nahi|na)\b/i;
+// "cancel kar do", "order cancel kar do", "mera order cancel kar do": a Hinglish cancel names no
+// "my order" in English, so it gets its own whole-message pattern.
+const HINGLISH_CANCEL = /^\s*(?:(?:mera|meri|mere)\s+)?(?:order\s+)?cancel\s+(?:kar\s+do|karo|kardo)\s*[.!]*\s*$/i;
 const RULE_FRAME_MAX_WORDS = 8;
 
 export function ruleFrame(text: string): IntentFrame | null {
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0 || words.length > RULE_FRAME_MAX_WORDS) return null;
-  if (!ORDER_WORD.test(text) || NEGATION.test(text)) return null;
+  const hinglishCancel = HINGLISH_CANCEL.test(text);
+  if (!hinglishCancel && (!ORDER_WORD.test(text) || NEGATION.test(text))) return null;
   const kind = CANCEL_PATTERN.test(text) ? "cancel" : TRACK_PATTERN.test(text) ? "track" : null;
   if (!kind) return null;
   return {
@@ -78,6 +85,7 @@ export type OrderAsk = {
   maxEta: number | null;
   diet: string | null;
   extraAllergens: string[];
+  spice?: SpiceRange;
 };
 
 // A real constraint: a dish/cuisine/restaurant, a budget, a time limit, a diet or an allergen.
@@ -94,14 +102,28 @@ export function hasRealConstraint(frame: IntentFrame): boolean {
   );
 }
 
-// Adds the diet/allergen words the user actually typed, in case the LLM frame missed them.
-// Only ever adds constraints (the server also only lets them tighten the profile).
+// Adds the constraints the user actually typed (English or Hinglish), in case the LLM frame
+// missed them. Diet and allergens only ever tighten (the server also only lets them tighten the
+// profile); for budget and time the frame's value wins and the text is the fallback.
+// Eval X16: the frame read "shakahari" (vegetarian) as non-veg; the stricter diet wins, so a
+// wrong frame can never loosen what the user typed.
+function stricterDiet(frameDiet: string | null, typed: ReturnType<typeof normaliseDiet>): string | null {
+  const fromFrame = frameDiet ? normaliseDiet(frameDiet) : null;
+  if (!typed) return frameDiet;
+  return fromFrame ? strictestDiet(fromFrame, typed) : typed;
+}
+
 export function withTextConstraints(frame: IntentFrame, text: string): IntentFrame {
   const found = textConstraints(text);
+  const limits = textLimits(text);
+  const hasSpice = limits.spice.min !== undefined || limits.spice.max !== undefined;
   return {
     ...frame,
-    diet_override: frame.diet_override ?? found.diet,
+    diet_override: stricterDiet(frame.diet_override, found.diet),
     extra_allergens: [...new Set([...frame.extra_allergens, ...found.allergens])],
+    max_total: frame.max_total ?? limits.maxTotal,
+    max_eta: frame.max_eta ?? limits.maxEta,
+    ...(hasSpice ? { spice: limits.spice } : {}),
   };
 }
 
@@ -145,6 +167,7 @@ export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
     maxEta: frame.max_eta,
     diet: frame.diet_override,
     extraAllergens: frame.extra_allergens,
+    ...(frame.spice ? { spice: frame.spice } : {}),
   };
   return matches.length > 0 ? { action: "ACT", kind: "new_order", matches, order } : { action: "ACT", kind: "new_order", order };
 }
@@ -208,6 +231,8 @@ function actOnOrderNote(order: OrderAsk, matches?: string[]): string {
   const searchArgs = [
     order.diet ? `diet "${order.diet}"` : null,
     order.extraAllergens.length > 0 ? `extra_allergens ${JSON.stringify(order.extraAllergens)}` : null,
+    order.spice?.min !== undefined ? `spice_min ${order.spice.min}` : null,
+    order.spice?.max !== undefined ? `spice_max ${order.spice.max}` : null,
   ].filter(Boolean);
   const source = matches && matches.length > 0
     ? `from these safe matches (ids included): ${matches.join("; ")}`
@@ -218,6 +243,7 @@ function actOnOrderNote(order: OrderAsk, matches?: string[]): string {
     `Pick the single best safe match ${source}` +
     (limits.length > 0 ? `, such that ${limits.join(" and ")}` : "") +
     `. Add it with add_to_cart (quantity ${order.quantity ?? 1}), then call preview_order and show the preview. ` +
+    (order.diet ? `The user asked for ${order.diet} food: every dish must be ${order.diet}. ` : "") +
     "Never call place_order this turn: wait for the user's yes."
   );
 }
@@ -229,17 +255,30 @@ export const READ_ONLY_TOOLS = ["search_restaurants", "get_menu", "view_cart", "
 // The Confirm button (or high-value second confirm) sends this instead of free text.
 export type ConfirmAction = { type: "confirm"; confirmation_id: string; high_value_ack?: boolean };
 
-const CONFIRMATION_PATTERN = /^(yes|y|confirm|place it|go ahead|haan|ha|ok place)\b/i;
+const CONFIRMATION_PATTERN = /^(yes|y|confirm|place it|go ahead|haan|haa|ha|ok place)\b/i;
+// Hinglish yes: the WHOLE message is made of these ("theek hai", "haan ji, order kar do"),
+// because "kar do" also ends requests ("paneer add kar do" is not a yes to the preview).
+const HINGLISH_YES = /^(?:(?:haan|haa|ha|han|ji|theek hai|thik hai|order kar do|kar do|kardo|please|bhai|yaar|ok)[\s,.!]*)+$/i;
+// Guardrail: a "no" word anywhere means the message is not a yes, even if it starts with one
+// ("haan nahi", "yes, cancel", "theek hai, ruko"). The Confirm button is unaffected.
+const NEVER_A_YES = /\b(nahi|nahin|nai|mat|mana|ruko|ruk|cancel)\b/i;
+
+// The typed-text half of a confirmation (the button half is the action).
+function isTypedYes(text: string): boolean {
+  const trimmed = text.trim();
+  if (NEVER_A_YES.test(trimmed)) return false;
+  return CONFIRMATION_PATTERN.test(trimmed) || HINGLISH_YES.test(trimmed);
+}
 
 export function isExplicitConfirmation(latestUserText: string, action?: ConfirmAction | null): boolean {
-  return action?.type === "confirm" || CONFIRMATION_PATTERN.test(latestUserText.trim());
+  return action?.type === "confirm" || isTypedYes(latestUserText);
 }
 
 // High-value orders (> ₹2000) need the card's second button, or a typed yes that repeats
 // an amount ("yes, place ₹2500 order"). Plain "yes" is not enough.
 export function isHighValueAck(latestUserText: string, action?: ConfirmAction | null): boolean {
   if (action?.type === "confirm") return action.high_value_ack === true;
-  return CONFIRMATION_PATTERN.test(latestUserText.trim()) && /₹?\s?\d{4,}/.test(latestUserText);
+  return isTypedYes(latestUserText) && /₹?\s?\d{4,}/.test(latestUserText);
 }
 
 // Guardrail: place_order is not even offered to the model unless the latest user turn is an

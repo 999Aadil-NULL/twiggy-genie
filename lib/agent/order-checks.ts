@@ -5,8 +5,12 @@
 //   over it and lists cheaper safe dishes (OVER_STATED_LIMIT).
 // - place_order's budget_ack is true only when the user said yes to a preview that showed the
 //   over-budget warning; whatever the model passes is replaced.
+// - search_restaurants and get_menu always carry the diet and allergens the user stated this
+//   turn ("shakahari", "moongphali nahi"), and add_to_cart the allergens, so the model only
+//   ever sees dishes that fit what the user said.
 // The server guardrails (diet, allergens, confirmation id, ...) still run on every call.
 
+import { normaliseDiet, strictestDiet, type Diet } from "../commerce/diet";
 import type { GenieMessage } from "./genie";
 
 type Tool = { execute: (args: any, options: any) => Promise<unknown> };
@@ -22,6 +26,39 @@ export function withOrderQuantity<T extends Record<string, any>>(tools: T, quant
     ...tools,
     add_to_cart: { ...addToCart, execute: (args: any, options: any) => addToCart.execute({ ...args, quantity }, options) },
   };
+}
+
+export type StatedConstraints = { diet: Diet | null; extraAllergens: string[] };
+
+// The stricter of the model's diet argument and the stated one; the server also only tightens.
+function stricterDietArg(given: unknown, stated: Diet | null): Diet | undefined {
+  const fromModel = typeof given === "string" ? normaliseDiet(given) : null;
+  if (!stated) return fromModel ?? undefined;
+  return fromModel ? strictestDiet(fromModel, stated) : stated;
+}
+
+function withStated(args: any, stated: StatedConstraints, withDiet: boolean): any {
+  const given: string[] = Array.isArray(args?.extra_allergens) ? args.extra_allergens : [];
+  const allergens = [...new Set([...given, ...stated.extraAllergens])];
+  const diet = withDiet ? stricterDietArg(args?.diet, stated.diet) : undefined;
+  return {
+    ...args,
+    ...(allergens.length > 0 ? { extra_allergens: allergens } : {}),
+    ...(diet ? { diet } : {}),
+  };
+}
+
+// Eval X16: the model read "shakahari" (vegetarian) as non-veg and searched diet "non-veg";
+// the prompt alone can't be trusted with a stated diet, so it is added to every lookup.
+export function withStatedConstraints<T extends Record<string, any>>(tools: T, stated: StatedConstraints): T {
+  if (!stated.diet && stated.extraAllergens.length === 0) return tools;
+  const wrapped: Record<string, any> = { ...tools };
+  for (const [name, withDiet] of [["search_restaurants", true], ["get_menu", true], ["add_to_cart", false]] as const) {
+    const tool: Tool | undefined = tools[name];
+    if (!tool) continue;
+    wrapped[name] = { ...tool, execute: (args: any, options: any) => tool.execute(withStated(args, stated, withDiet), options) };
+  }
+  return wrapped as T;
 }
 
 // "preview it anyway", "going over the budget is fine": the user waives the limit this turn.

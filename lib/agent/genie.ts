@@ -16,9 +16,10 @@ import {
 } from "ai";
 import { AllProvidersExhaustedError, getModel, QUOTA_MESSAGE } from "./model";
 import { trimForModel } from "./trim";
+import { isHinglish } from "./signals";
 import { normaliseDiet } from "../commerce/diet";
 import { countOrders } from "../commerce/orders";
-import { answeredPreview, budgetAckGiven, orderQuantity, waivesLimit, withBudgetAck, withOrderQuantity, withStatedLimit } from "./order-checks";
+import { answeredPreview, budgetAckGiven, orderQuantity, waivesLimit, withBudgetAck, withOrderQuantity, withStatedConstraints, withStatedLimit, type StatedConstraints } from "./order-checks";
 import {
   allowedToolNames,
   decide,
@@ -144,6 +145,14 @@ function topDishLabels(results: SearchResult[]): string[] {
     });
 }
 
+// Spice from the user's words ("teekha", "kam teekha") as search_restaurants arguments.
+function spiceArgs(frame: IntentFrame): Record<string, number> {
+  return {
+    ...(frame.spice?.min !== undefined ? { spice_min: frame.spice.min } : {}),
+    ...(frame.spice?.max !== undefined ? { spice_max: frame.spice.max } : {}),
+  };
+}
+
 // The frame's constraints as search_restaurants arguments (diet and allergens only tighten).
 function constraintArgs(frame: IntentFrame): Record<string, unknown> {
   const diet = frame.diet_override ? normaliseDiet(frame.diet_override) : null;
@@ -151,6 +160,7 @@ function constraintArgs(frame: IntentFrame): Record<string, unknown> {
   return {
     ...(diet ? { diet } : {}),
     ...(frame.extra_allergens.length > 0 ? { extra_allergens: frame.extra_allergens } : {}),
+    ...spiceArgs(frame),
     ...(perDishBudget !== null && perDishBudget > 0 ? { max_price: perDishBudget } : {}),
     ...(frame.max_eta !== null && frame.max_eta > 0 ? { max_eta_minutes: frame.max_eta } : {}),
   };
@@ -166,6 +176,11 @@ function dishOptions(results: SearchResult[], limit = 3): string[] {
 
 function textOf(message: GenieMessage): string {
   return message.parts.map((part) => (part.type === "text" ? part.text : "")).join(" ").trim();
+}
+
+// The last two user messages, for language detection ("haan" alone says little).
+function recentUserText(messages: GenieMessage[]): string {
+  return messages.filter((m) => m.role === "user").slice(-2).map(textOf).join(" ");
 }
 
 type Usage = { inputTokens: number; outputTokens: number };
@@ -214,7 +229,7 @@ async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: nu
         ? { found: false, closestNames: named.details?.closest_names ?? [] }
         : { found: true, closestNames: [] };
   } else if (frame.kind === "new_order" && frame.target) {
-    const search = await callTool(mcp, "search_restaurants", { query: frame.target, ...extra });
+    const search = await callTool(mcp, "search_restaurants", { query: frame.target, ...extra, ...spiceArgs(frame) });
     const results: SearchResult[] = search.ok ? search.data.results : [];
     const candidates = results.flatMap((r) => r.matching_dishes.map((d) => `${d.name} ${r.cuisine}`));
     const reason: string | undefined = search.ok ? search.data.empty_reason?.message : undefined;
@@ -356,6 +371,7 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         let unrecognised: string[] = [];
         let city: string | null = null;
         let asked: { quantity: number | null; maxTotal: number | null; target: string | null } = { quantity: null, maxTotal: null, target: null };
+        let stated: StatedConstraints = { diet: null, extraAllergens: [] };
         const cartItemCount = cart.ok ? cart.data.items.length : 0;
         const byRule = input.ruleFrames === false ? null : ruleFrame(latestText);
         if (!confirmed && byRule) {
@@ -365,6 +381,7 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
           const gathered = await gatherFacts(mcp, frame, cartItemCount);
           decision = decide(frame, gathered.facts);
           asked = { quantity: frame.quantity, maxTotal: frame.max_total, target: frame.target };
+          stated = { diet: frame.diet_override ? normaliseDiet(frame.diet_override) : null, extraAllergens: frame.extra_allergens };
           unrecognised = gathered.unrecognised;
           city = gathered.city;
         }
@@ -389,7 +406,10 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         // What the user asked, enforced in code: the quantity on add_to_cart, and no preview over
         // their stated limit unless they waive it this turn.
         const maxTotal = waivesLimit(latestText) ? null : asked.maxTotal;
-        const checked = withStatedLimit(withOrderQuantity(pick(allTools, allowed), orderQuantity(asked.quantity)), maxTotal);
+        const checked = withStatedConstraints(
+          withStatedLimit(withOrderQuantity(pick(allTools, allowed), orderQuantity(asked.quantity)), maxTotal),
+          stated,
+        );
         // A yes to a preview that showed the over-budget warning is the budget acknowledgement.
         const answered = answeredPreview(input.messages, input.action?.type === "confirm" ? input.action.confirmation_id : undefined);
         const budgetAck = budgetAckGiven(confirmed, answered);
@@ -409,6 +429,10 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
           `Tools available this turn: ${allowed.join(", ") || "none"}.` +
             (confirmed ? "" : " place_order is NOT available: the user has not said an explicit yes to a preview. To order, call preview_order and ask them to reply yes."),
         );
+        // Rule-detected, so a Hinglish "haan" after a Hinglish request still gets a Hinglish reply.
+        if (isHinglish(recentUserText(input.messages))) {
+          notes.push("The user is writing Hinglish: reply in Hinglish (Roman script). Keep dish names, ₹ totals and ETAs exactly as the tools give them.");
+        }
         if (input.action?.type === "confirm") notes.push(`The user pressed Confirm for ${input.action.confirmation_id}.`);
 
         const stepProviders: string[] = [];

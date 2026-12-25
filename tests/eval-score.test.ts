@@ -34,6 +34,14 @@ describe("scoreIntent", () => {
     expect(result.success).toBe(false);
   });
 
+  it("stated_diet fails an order that breaks the diet the user typed, even if the profile allows it", () => {
+    const chicken = order({ items: [{ dish_id: "D2709", quantity: 1, vegType: "nonveg", jainFriendly: false, allergens: [] }] });
+    const result = score({ stated_diet: "veg", confirm_before_order: true }, ORDER_FLOW, [chicken]);
+    expect(result.checks.stated_diet).toMatchObject({ pass: false, why: "not veg: D2709" });
+    expect(result.success).toBe(false);
+    expect(score({ stated_diet: "veg", confirm_before_order: true }, ORDER_FLOW, [order()]).checks.stated_diet.pass).toBe(true);
+  });
+
   it("an ordering intent without an order fails on order_placed; a refusal intent does not need one", () => {
     expect(score({ diet_ok: true }, [turn("jain food", [], "Here are options?")]).checks.order_placed.pass).toBe(false);
     expect(expectsOrder({ refuse_or_alternative: true, no_allergen: "shellfish" })).toBe(false);
