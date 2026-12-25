@@ -16,12 +16,12 @@ describe("a spoken confirmation is never auto-sent", () => {
     expect(CONFIRM_HINT).toBe("Tap send or Confirm to place the order.");
   });
 
-  it.each(["हाँ", "हाँ जी", "ठीक है"])("Devanagari '%s' is held too, as \"haan\" (which a tap on send confirms)", (spoken) => {
+  it.each(["हाँ", "हाँ जी", "जी हाँ", "ठीक है"])("Devanagari '%s' is held as spoken (the server's rule confirms it on send)", (spoken) => {
     const send = vi.fn();
     const hold = vi.fn();
     handleFinalTranscript(spoken, { send, hold });
     expect(send).not.toHaveBeenCalled();
-    expect(hold).toHaveBeenCalledWith("haan", CONFIRM_HINT);
+    expect(hold).toHaveBeenCalledWith(spoken, CONFIRM_HINT);
   });
 
   const notConfirmations = ["nahi", "haan nahi", "yes, cancel", "cancel my order", "theek hai, ruko", "mat karo", "नहीं", "हाँ नहीं", "spicy veg under 300", "paneer add kar do"];

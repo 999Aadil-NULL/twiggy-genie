@@ -11,16 +11,10 @@ export const VOICE_LANGS: { value: VoiceLang; label: string }[] = [
 
 export const CONFIRM_HINT = "Tap send or Confirm to place the order.";
 
-// hi-IN recognition often returns Devanagari, which the typed-yes rule (Roman script) can't
-// read. These count as a yes for HOLDING only (the safe direction); a "no" word wins.
-const DEVANAGARI_YES = /^(?:(?:हाँ|हां|हा|जी|ठीक है|ठीक|ओके|ऑर्डर कर दो|कर दो|कन्फर्म|प्लेस करो|हाँ जी)[\s,.!।]*)+$/u;
-const DEVANAGARI_NO = /(नहीं|नही|मत|रुको|रुक|कैंसिल|मना)/u;
-
+// Exactly the server's typed-yes rule (English, Hinglish and Devanagari, with its "no" words),
+// so whatever is held here is what a tap on send would confirm.
 export function looksLikeConfirmation(transcript: string): boolean {
-  const text = transcript.trim();
-  if (!text) return false;
-  if (DEVANAGARI_NO.test(text)) return false;
-  return isExplicitConfirmation(text) || DEVANAGARI_YES.test(text);
+  return isExplicitConfirmation(transcript.trim());
 }
 
 export type VoiceOutcome = { action: "send"; text: string } | { action: "hold"; text: string; hint: string } | { action: "ignore" };
@@ -30,11 +24,7 @@ export type VoiceOutcome = { action: "send"; text: string } | { action: "hold"; 
 export function voiceOutcome(transcript: string): VoiceOutcome {
   const text = transcript.trim();
   if (!text) return { action: "ignore" };
-  if (!looksLikeConfirmation(text)) return { action: "send", text };
-  // A Devanagari yes goes into the box as "haan", which the typed-yes rule reads, so the tap
-  // on send works as the hint says (the user sees the text before tapping).
-  const held = isExplicitConfirmation(text) ? text : "haan";
-  return { action: "hold", text: held, hint: CONFIRM_HINT };
+  return looksLikeConfirmation(text) ? { action: "hold", text, hint: CONFIRM_HINT } : { action: "send", text };
 }
 
 // The composer's handling of a final transcript: send it, or hold it in the box with the hint.
