@@ -5,9 +5,9 @@ import { KeyRound, TriangleExclamationPoint } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AllergenChips, DietControl } from "@/components/profile-fields";
-import { useProfile } from "@/components/profile-context";
+import { useProfile, useSpentToday } from "@/components/profile-context";
 import { CopyButton, SnippetTabs } from "@/components/snippet-tabs";
-import { button, card } from "@/components/ui";
+import { button, card, inr } from "@/components/ui";
 import { CITIES } from "@/lib/config";
 import { mcpSnippets } from "@/lib/ui/snippets";
 
@@ -18,6 +18,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-IN"
 
 function ProfileForm() {
   const profile = useProfile();
+  const spent = useSpentToday();
   const router = useRouter();
   const [diet, setDiet] = useState<string>(profile.diet);
   const [allergens, setAllergens] = useState<string[]>(profile.allergens);
@@ -66,8 +67,9 @@ function ProfileForm() {
           </select>
         </label>
         <label className="flex flex-col gap-1.5 text-sm font-medium">
-          Default budget (₹)
-          <input name="default_budget" type="number" min={1} max={100000} required defaultValue={profile.default_budget} className={`${field} font-normal`} />
+          Budget per order (₹)
+          <input name="default_budget" type="number" min={1} max={100000} required defaultValue={profile.default_budget} aria-describedby="spent-today" className={`${field} font-normal`} />
+          <span id="spent-today" className="text-xs font-normal text-ink-muted">Spent today {inr(spent)} (for information; each order is checked on its own).</span>
         </label>
       </div>
       <label className="flex flex-col gap-1.5 text-sm font-medium">

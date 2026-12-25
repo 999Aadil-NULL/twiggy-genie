@@ -3,7 +3,7 @@
 // offered only while PLACED/ACCEPTED; the server enforces that rule anyway.
 import { ArrowLeft, Clock, MapPin } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OrderStepper } from "@/components/order-stepper";
 import { placedTime, type OrderView } from "@/components/order-types";
@@ -14,6 +14,7 @@ const CANCELLABLE = new Set(["PLACED", "ACCEPTED"]);
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const [order, setOrder] = useState<OrderView | null>(null);
   const [missing, setMissing] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -34,6 +35,7 @@ export default function OrderDetailPage() {
     const response = await fetch(`/api/orders/${encodeURIComponent(id)}/cancel`, { method: "POST" });
     dialog.current?.close();
     if (!response.ok) setCancelError((await response.json().catch(() => null))?.error?.message ?? "Could not cancel.");
+    else router.refresh(); // "Spent today" in the constraint bar no longer counts this order
     await load();
   }
 

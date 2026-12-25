@@ -174,6 +174,15 @@ export function placedOrders(messages: GenieMessage[]): Map<string, string> {
   return placed;
 }
 
+// How many orders were placed or cancelled successfully in this chat (a change re-reads
+// "Spent today").
+export function orderChanges(messages: GenieMessage[]): number {
+  return messages
+    .flatMap((message) => message.parts)
+    .filter((part) => part.type === "dynamic-tool" && (part.toolName === "place_order" || part.toolName === "cancel_order") && isOkResult(part))
+    .length;
+}
+
 // The whole-order limit (₹) in force at each message: the latest one the user stated, carried
 // forward until a later turn states another.
 export function limitsByMessage(messages: GenieMessage[]): (number | null)[] {

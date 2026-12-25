@@ -1,7 +1,7 @@
 // Orders (MASTER_GUIDE §6.4, §8, §10): preview mints a confirmation id; place_order
 // needs that id and checks everything again inside ONE database transaction.
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, count, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, ne, sum } from "drizzle-orm";
 import { z } from "zod";
 import { CONFIRMATION_TTL_MS, HIGH_VALUE_THRESHOLD_INR } from "../config";
 import { getDb, type Queryable, type Tx } from "../db/client";
@@ -484,6 +484,27 @@ export async function cancelOrder(userId: string, rawArgs: unknown) {
 }
 
 // ---- list ----
+
+// ---- Spent today (informational only: the budget stays per order) ----
+
+// India has one time zone and no daylight saving, and every dataset city is in India, so
+// "today" is the calendar day in IST (UTC+5:30).
+const IST_OFFSET_MS = 330 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
+
+export function startOfIndiaDay(now: Date): Date {
+  const local = now.getTime() + IST_OFFSET_MS;
+  return new Date(local - (local % DAY_MS) - IST_OFFSET_MS);
+}
+
+// Sum of the user's orders placed today that are not cancelled. Filtered by user_id.
+export async function spentToday(userId: string, now = new Date()): Promise<number> {
+  const [row] = await getDb()
+    .select({ total: sum(orders.total) })
+    .from(orders)
+    .where(and(eq(orders.userId, userId), ne(orders.status, "CANCELLED"), gte(orders.placedAt, startOfIndiaDay(now))));
+  return Number(row?.total ?? 0);
+}
 
 export type LatestOrder = {
   order_id: string;

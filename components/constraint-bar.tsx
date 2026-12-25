@@ -3,7 +3,7 @@
 // §9: a horizontally scrollable chip row below 1024 px.
 import { Ban, MapPin, Wallet } from "lucide-react";
 import { ALLERGENS } from "@/lib/commerce/diet";
-import { useProfile } from "./profile-context";
+import { useProfile, useSpentToday } from "./profile-context";
 import { Chip, VegMark, inr } from "./ui";
 
 const DIET_LABEL: Record<string, string> = { veg: "Veg", eggetarian: "Eggetarian", jain: "Jain", nonveg: "Non-veg" };
@@ -15,6 +15,7 @@ export function knownAllergen(allergen: string): boolean {
 
 export function ConstraintBar() {
   const profile = useProfile();
+  const spent = useSpentToday();
   const known = profile.allergens.filter(knownAllergen);
   const unknown = profile.allergens.filter((a) => !knownAllergen(a));
   return (
@@ -45,7 +46,9 @@ export function ConstraintBar() {
         </span>
         <span aria-hidden className="text-line">|</span>
         <span className="inline-flex items-center gap-1.5">
-          <Wallet aria-hidden className="size-4 text-ink-muted" /> Budget <b>{inr(profile.default_budget)}</b>
+          <Wallet aria-hidden className="size-4 text-ink-muted" /> Budget per order <b>{inr(profile.default_budget)}</b>
+          {/* Informational only: the budget is checked per order, never against this sum. */}
+          <span className="text-xs text-ink-muted">· Spent today {inr(spent)}</span>
         </span>
         <span aria-hidden className="text-line">|</span>
         <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
