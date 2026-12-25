@@ -16,6 +16,7 @@ export type HeadlessTurn = {
   text: string;
   tools: ToolTrace[];
   policy: string | null;
+  options: string[]; // quick options the policy offered (ASK / NOT_FOUND / REFUSE)
   error: string | null;
 };
 
@@ -47,7 +48,8 @@ function describe(message: GenieMessage | null) {
       output: structured,
     }];
   });
-  return { text, tools, policy: policy && "data" in policy ? (policy.data as { decision: string }).decision : null };
+  const data = policy && "data" in policy ? (policy.data as { decision: string; options?: string[] }) : null;
+  return { text, tools, policy: data?.decision ?? null, options: data?.options ?? [] };
 }
 
 // The confirmation id from the latest successful preview_order in a conversation.

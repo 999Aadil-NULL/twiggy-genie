@@ -23,7 +23,8 @@ type ResultsLike = {
   rpm: number;
   trials: number;
   records: RecordLike[];
-  superseded?: (RecordLike & { supersededAt: string; finishedAt?: string })[];
+  superseded?: (RecordLike & { supersededAt: string; finishedAt?: string; reason?: string })[];
+  labelled?: (RecordLike & { label: string; finishedAt?: string })[]; // eval --label runs
 };
 // USD per 1M tokens; null = no documented list price (see evals/prices.json).
 type Prices = Record<string, { input_per_m: number | null; output_per_m: number | null; source: string }>;
@@ -185,9 +186,20 @@ export function buildSummary(results: ResultsLike, allKeys: string[], prices: Pr
   // Records replaced by a --redo run are not counted above, but are listed so nothing is hidden.
   const superseded = results.superseded ?? [];
   if (superseded.length > 0) {
-    lines.push("", "### Superseded records (rerun with --redo; not counted above)", "", "| Intent | Earlier result | Recorded | Superseded |", "|---|---|---|---|");
+    lines.push("", "### Superseded records (rerun on newer code; not counted above)", "", "| Intent | Earlier result | Recorded | Superseded | Why |", "|---|---|---|---|---|");
     for (const r of superseded) {
-      lines.push(`| ${r.key} | ${r.score.success ? "PASS" : "FAIL"} | ${r.finishedAt ?? "-"} | ${r.supersededAt} |`);
+      lines.push(`| ${r.key} | ${r.score.success ? "PASS" : "FAIL"} | ${r.finishedAt ?? "-"} | ${r.supersededAt} | ${r.reason ?? "--redo"} |`);
+    }
+  }
+
+  // Separately labelled reruns (e.g. a new user simulator): shown next to the original, never
+  // replacing it and never counted in the numbers above.
+  const labelled = results.labelled ?? [];
+  if (labelled.length > 0) {
+    lines.push("", "### Labelled reruns (not counted above)", "", "| Intent | Label | Request | Result | Why (failed checks) | Recorded |", "|---|---|---|---|---|---|");
+    for (const r of labelled) {
+      const failed = Object.entries(r.score.checks).filter(([, c]) => !c.pass).map(([k, c]) => `${k}: ${c.why}`).join("; ");
+      lines.push(`| ${r.key} | ${r.label} | ${r.text.replace(/\|/g, "/")} | ${r.score.success ? "PASS" : "FAIL"} | ${failed || "-"} | ${r.finishedAt ?? "-"} |`);
     }
   }
 
