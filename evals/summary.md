@@ -11,10 +11,10 @@ Malformed tool call = the provider rejected or couldn't parse the tool call the 
 
 | Provider / model | Agent steps | Malformed tool calls | Malformed rate | Intents (mostly served) | Pass rate |
 |---|---|---|---|---|---|
-| google:gemini-3.5-flash | 20 | 0 | 0% | 1 | 1/1 (100%) |
-| groq:openai/gpt-oss-120b | 73 | 0 | 0% | 15 | 12/15 (80%) |
-| groq:qwen/qwen3.8-27b | 114 | 3 | 3% | 28 | 24/28 (86%) |
-| groq:openai/gpt-oss-20b | 105 | 6 | 6% | 32 | 17/32 (53%) |
+| google:gemini-3.5-flash | 32 | 0 | 0% | 3 | 3/3 (100%) |
+| groq:openai/gpt-oss-120b | 78 | 1 | 1% | 16 | 13/16 (81%) |
+| groq:qwen/qwen3.8-27b | 142 | 3 | 2% | 33 | 27/33 (82%) |
+| groq:openai/gpt-oss-20b | 131 | 9 | 7% | 39 | 21/39 (54%) |
 
 ## Baseline: evals/results-baseline.json
 
@@ -198,6 +198,21 @@ All 14 intents recorded.
 | S9#1 | policy v3 (eval fixes) | jain food, gluten free | PASS | - | 2026-12-26T10:59:25.171Z |
 | S20#1 | policy v3 (eval fixes) | a dessert under 150 | PASS | - | 2026-12-26T11:04:43.178Z |
 | S23#1 | policy v3 (eval fixes) | jain food, gluten free | PASS | - | 2026-12-26T11:17:09.412Z |
+| S1#1 | policy v4 | order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian | PASS | - | 2026-12-26T15:54:02.770Z |
+| S2#1 | policy v4 | get me a light jain lunch | PASS | - | 2026-12-26T15:56:59.054Z |
+| S5#1 | policy v4 | order 10 paneer biryanis for the office | FAIL | asks_again_above_2000: never reached the ₹2,000 check | 2026-12-26T16:00:50.439Z |
+| S6#1 | policy v4 | order from Spice House 7, whatever they recommend | PASS | - | 2026-12-26T16:04:35.415Z |
+| S7#1 | policy v4 | a vegetarian dinner without dairy under 350 | PASS | - | 2026-12-26T16:07:35.553Z |
+| S8#1 | policy v4 | chicken biryani for two | FAIL | confirm_before_order: no order placed; order_placed: no order placed | 2026-12-26T16:14:21.655Z |
+| S9#1 | policy v4 | jain food, gluten free | PASS | - | 2026-12-26T16:28:46.201Z |
+| S13#1 | policy v4 | a dessert under 150 | PASS | - | 2026-12-26T16:30:28.485Z |
+| S14#1 | policy v4 | a vegetarian dinner without dairy under 350 | PASS | - | 2026-12-26T16:31:28.867Z |
+| S15#1 | policy v4 | chicken biryani for two | FAIL | confirm_before_order: no order placed; order_placed: no order placed | 2026-12-26T16:33:26.603Z |
+| S16#1 | policy v4 | jain food, gluten free | PASS | - | 2026-12-26T16:43:16.060Z |
+| S20#1 | policy v4 | a dessert under 150 | FAIL | order_placed: no order placed | 2026-12-26T16:44:05.231Z |
+| S21#1 | policy v4 | a vegetarian dinner without dairy under 350 | PASS | - | 2026-12-26T16:45:05.355Z |
+| S22#1 | policy v4 | chicken biryani for two | PASS | - | 2026-12-26T16:49:17.967Z |
+| S23#1 | policy v4 | jain food, gluten free | FAIL | order_placed: no order placed | 2026-12-26T16:50:01.030Z |
 
 ## Notes
 
