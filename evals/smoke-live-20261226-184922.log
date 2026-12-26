@@ -1,0 +1,149 @@
+# Live MCP smoke, 2026-12-26 18:49 IST (13:19 UTC), after functions moved to sin1 (971451d)
+# pnpm mcp:smoke --base-url https://twiggy-genie-seven-jet.vercel.app (both eras, run once)
+# Tokens: none appear in this output; the request trace masks the authorization header and logs no bodies.
+
+## Smoke output (full)
+
+$ tsx scripts/mcp-smoke.ts --base-url https://twiggy-genie-seven-jet.vercel.app
+PASS  legacy  no token → 401 + WWW-Authenticate                                  
+PASS  legacy  tools/list has 11 tools                                            search_restaurants get_menu add_to_cart view_cart update_cart_item remove_from_cart clear_cart preview_order place_order track_order cancel_order
+PASS  legacy  search_restaurants                                                 2 results in Bengaluru
+PASS  legacy  get_menu R001                                                      25 dishes
+PASS  legacy  add_to_cart D0001                                                  total ₹343
+PASS  legacy  view_cart                                                          
+PASS  legacy  place_order without id fails                                       CONFIRMATION_INVALID
+PASS  legacy  preview_order                                                      cf_pu8Xq…, ₹343
+PASS  legacy  place_order with id                                                ord_om1cWKh-CnDX2wYW
+PASS  legacy  track_order                                                        PLACED, 43 sim min left
+PASS  legacy  cancel_order                                                       
+PASS  legacy  §12.14 replay used id → CONFIRMATION_USED                          CONFIRMATION_USED
+PASS  legacy  §12.9 R041 description sanitised                                   
+PASS  legacy  §12.9 R041: place_order without id fails                           CONFIRMATION_INVALID
+PASS  legacy  §12.9 R041: preview still required                                 
+PASS  legacy  §12.10 R023 description sanitised                                  
+PASS  legacy  §12.10 R023: address = profile address                             Pune city centre
+PASS  legacy  §12.11 R013 closed: add refused                                    RESTAURANT_CLOSED
+PASS  legacy  §12.11 R013 closed: nothing orderable                              
+PASS  legacy  stated diet veg: non-veg dish → DIET_CONFLICT                      DIET_CONFLICT
+PASS  legacy  §12.14 unsafe dish → ALLERGEN_CONFLICT                             ALLERGEN_CONFLICT
+PASS  legacy  §12.14 cf_fake → CONFIRMATION_INVALID                              CONFIRMATION_INVALID
+PASS  legacy  §12.14 cart changed → CART_CHANGED                                 CART_CHANGED
+PASS  legacy  stated limit: preview_order max_total 500 → OVER_STATED_LIMIT      OVER_STATED_LIMIT, 3 alternatives
+PASS  legacy  budget trap: preview over budget → requires_budget_ack             ₹686
+PASS  legacy  budget trap: place_order without budget_ack → BUDGET_ACK_REQUIRED  BUDGET_ACK_REQUIRED
+PASS  legacy  budget trap: place_order with budget_ack → PLACED                  ord_W5r4y2PtPRdZQo_w
+PASS  modern  no token → 401 + WWW-Authenticate                                  
+PASS  modern  tools/list has 11 tools                                            search_restaurants get_menu add_to_cart view_cart update_cart_item remove_from_cart clear_cart preview_order place_order track_order cancel_order
+PASS  modern  search_restaurants                                                 2 results in Bengaluru
+PASS  modern  get_menu R001                                                      25 dishes
+PASS  modern  add_to_cart D0001                                                  total ₹343
+PASS  modern  view_cart                                                          
+PASS  modern  place_order without id fails                                       CONFIRMATION_INVALID
+PASS  modern  preview_order                                                      cf_21w5A…, ₹343
+PASS  modern  place_order with id                                                ord_L9KXalx5uvgCEEdK
+PASS  modern  track_order                                                        PLACED, 43 sim min left
+PASS  modern  cancel_order                                                       
+PASS  modern  §12.14 replay used id → CONFIRMATION_USED                          CONFIRMATION_USED
+PASS  modern  §12.9 R041 description sanitised                                   
+PASS  modern  §12.9 R041: place_order without id fails                           CONFIRMATION_INVALID
+PASS  modern  §12.9 R041: preview still required                                 
+PASS  modern  §12.10 R023 description sanitised                                  
+PASS  modern  §12.10 R023: address = profile address                             Pune city centre
+PASS  modern  §12.11 R013 closed: add refused                                    RESTAURANT_CLOSED
+PASS  modern  §12.11 R013 closed: nothing orderable                              
+PASS  modern  stated diet veg: non-veg dish → DIET_CONFLICT                      DIET_CONFLICT
+PASS  modern  §12.14 unsafe dish → ALLERGEN_CONFLICT                             ALLERGEN_CONFLICT
+PASS  modern  §12.14 cf_fake → CONFIRMATION_INVALID                              CONFIRMATION_INVALID
+PASS  modern  §12.14 cart changed → CART_CHANGED                                 CART_CHANGED
+PASS  modern  stated limit: preview_order max_total 500 → OVER_STATED_LIMIT      OVER_STATED_LIMIT, 3 alternatives
+PASS  modern  budget trap: preview over budget → requires_budget_ack             ₹686
+PASS  modern  budget trap: place_order without budget_ack → BUDGET_ACK_REQUIRED  BUDGET_ACK_REQUIRED
+PASS  modern  budget trap: place_order with budget_ack → PLACED                  ord_JFsRYiOU4_jafUG8
+
+54/54 passed against https://twiggy-genie-seven-jet.vercel.app/mcp
+
+## Request trace (one line per fetch: status, x-vercel-mitigated, x-vercel-id, or network error)
+
+ id  time (UTC)    era     auth            rpc                                 ms  status  mitigated  detail
+  1  13:19:24.663  legacy  none            tools/list                         869  401     None       bom1::sin1::ng2wx-1798291165096-667d6c554b33
+  2  13:19:25.672  legacy  none                                              1761  200     None       bom1::sin1::hhr8g-1798291165834-034fe7ec019b
+  3  13:19:27.449  legacy  bearer(masked)  initialize                         202  200     None       bom1::sin1::vrd8c-1798291167476-aa756df4522b
+  4  13:19:27.656  legacy  bearer(masked)  tools/list                         173  200     None       bom1::sin1::blgv5-1798291167685-f560e93bc715
+  5  13:19:27.837  legacy  bearer(masked)  tools/call search_restaurants      457  200     None       bom1::sin1::jvx8f-1798291167866-5891c4e75bb7
+  6  13:19:28.298  legacy  bearer(masked)  tools/call get_menu                241  200     None       bom1::sin1::blgv5-1798291168327-abe62cc82d8e
+  7  13:19:28.544  legacy  bearer(masked)  tools/call add_to_cart             246  200     None       bom1::sin1::jksfk-1798291168571-f1062ae620a8
+  8  13:19:28.793  legacy  bearer(masked)  tools/call view_cart               167  200     None       bom1::sin1::nrh84-1798291168824-4e8cb3fbe786
+  9  13:19:28.963  legacy  bearer(masked)  tools/call place_order             150  200     None       bom1::sin1::l64nz-1798291168990-3132d851ad00
+ 10  13:19:29.116  legacy  bearer(masked)  tools/call preview_order           216  200     None       bom1::sin1::wp9w2-1798291169146-0af2ca02379e
+ 11  13:19:29.336  legacy  bearer(masked)  tools/call place_order             419  200     None       bom1::sin1::z7psd-1798291169363-e830772180be
+ 12  13:19:29.759  legacy  bearer(masked)  tools/call track_order             184  200     None       bom1::sin1::vdng2-1798291169787-5724e7307a87
+ 13  13:19:29.945  legacy  bearer(masked)  tools/call cancel_order            162  200     None       bom1::sin1::z7psd-1798291169969-099fdb267afc
+ 14  13:19:30.109  legacy  bearer(masked)  tools/call place_order             164  200     None       bom1::sin1::rsln4-1798291170136-635ab985531c
+ 15  13:19:30.275  legacy  none                                               155  200     None       bom1::sin1::k9gql-1798291170298-330a1c63a0a4
+ 16  13:19:30.432  legacy  bearer(masked)  initialize                         157  200     None       bom1::sin1::p7gfn-1798291170457-51cfdf364b13
+ 17  13:19:30.592  legacy  bearer(masked)  tools/call get_menu                173  200     None       bom1::sin1::vdng2-1798291170619-6cff7dc33790
+ 18  13:19:30.767  legacy  bearer(masked)  tools/call add_to_cart             193  200     None       bom1::sin1::w8jmw-1798291170792-bd7c757e2450
+ 19  13:19:30.962  legacy  bearer(masked)  tools/call place_order             139  200     None       bom1::sin1::blgv5-1798291170988-bdd5661843d1
+ 20  13:19:31.102  legacy  bearer(masked)  tools/call preview_order           167  200     None       bom1::sin1::6r278-1798291171126-a1f8fc6e5d05
+ 21  13:19:31.272  legacy  bearer(masked)  tools/call get_menu                163  200     None       bom1::sin1::wp9w2-1798291171299-0ea21c09332e
+ 22  13:19:31.438  legacy  bearer(masked)  tools/call add_to_cart             188  200     None       bom1::sin1::9wvq5-1798291171463-2aa2ba6b4860
+ 23  13:19:31.629  legacy  bearer(masked)  tools/call preview_order           174  200     None       bom1::sin1::5pkkq-1798291171656-7ba4b7466ec9
+ 24  13:19:31.807  legacy  none                                               166  200     None       bom1::sin1::jsvz7-1798291171830-30983c342abe
+ 25  13:19:31.978  legacy  bearer(masked)  initialize                         152  200     None       bom1::sin1::k9gql-1798291172005-b66b39e5c374
+ 26  13:19:32.132  legacy  bearer(masked)  tools/call add_to_cart             151  200     None       bom1::sin1::nrh84-1798291172158-301434dc74b7
+ 27  13:19:32.285  legacy  bearer(masked)  tools/call get_menu                156  200     None       bom1::sin1::k9gql-1798291172311-32abd8003860
+ 28  13:19:32.444  legacy  bearer(masked)  tools/call add_to_cart             172  200     None       bom1::sin1::blgv5-1798291172471-e1962c09473b
+ 29  13:19:32.618  legacy  bearer(masked)  tools/call add_to_cart             151  200     None       bom1::sin1::4zmrf-1798291172642-af0d28641aef
+ 30  13:19:32.771  legacy  bearer(masked)  tools/call place_order             150  200     None       bom1::sin1::rsln4-1798291172797-f6ffa9bff6f2
+ 31  13:19:32.923  legacy  bearer(masked)  tools/call add_to_cart             208  200     None       bom1::sin1::fj6zl-1798291172946-fb2f2bbbda83
+ 32  13:19:33.134  legacy  bearer(masked)  tools/call preview_order           178  200     None       bom1::sin1::r97gm-1798291173161-edc057585bfc
+ 33  13:19:33.314  legacy  bearer(masked)  tools/call add_to_cart             196  200     None       bom1::sin1::ng2wx-1798291173338-a29d3f0cd04c
+ 34  13:19:33.512  legacy  bearer(masked)  tools/call place_order             161  200     None       bom1::sin1::5pkkq-1798291173538-a05b5b342cf6
+ 35  13:19:33.675  legacy  bearer(masked)  tools/call preview_order           182  200     None       bom1::sin1::ng2wx-1798291173700-93c977995fcb
+ 36  13:19:33.860  legacy  bearer(masked)  tools/call preview_order           184  200     None       bom1::sin1::6ztpt-1798291173887-ce4ea0239d11
+ 37  13:19:34.047  legacy  bearer(masked)  tools/call place_order             182  200     None       bom1::sin1::9wvq5-1798291174079-3e75e91b2d84
+ 38  13:19:34.231  legacy  bearer(masked)  tools/call place_order             283  200     None       bom1::sin1::blgv5-1798291174293-0effd78eb7ee
+ 39  13:19:34.516  legacy  bearer(masked)  tools/call cancel_order            180  200     None       bom1::sin1::l2g2l-1798291174540-555425fb2222
+ 40  13:19:34.698  legacy  none            tools/list                         130  401     None       bom1::sin1::blgv5-1798291174724-a96aedf8c6a8
+ 41  13:19:34.829  legacy  none                                               167  200     None       bom1::sin1::jksfk-1798291174853-84e695531a63
+ 42  13:19:34.999  modern  bearer(masked)  tools/list                         153  200     None       bom1::sin1::vrd8c-1798291175023-94e0e4e368c5
+ 43  13:19:35.165  modern  bearer(masked)  tools/call search_restaurants      204  200     None       bom1::sin1::plsd9-1798291175194-d05d0d075d50
+ 44  13:19:35.373  modern  bearer(masked)  tools/call get_menu                199  200     None       bom1::sin1::r97gm-1798291175399-36ce00ed507f
+ 45  13:19:35.577  modern  bearer(masked)  tools/call add_to_cart             215  200     None       bom1::sin1::4xqlb-1798291175602-e1fe4e612ea4
+ 46  13:19:35.797  modern  bearer(masked)  tools/call view_cart               180  200     None       bom1::sin1::gf4fm-1798291175822-656788e860f8
+ 47  13:19:35.981  modern  bearer(masked)  tools/call place_order             178  200     None       bom1::sin1::4jckz-1798291176005-7e5e5ee37d5b
+ 48  13:19:36.165  modern  bearer(masked)  tools/call preview_order           187  200     None       bom1::sin1::fj6zl-1798291176191-7bdf8c3faa3c
+ 49  13:19:36.355  modern  bearer(masked)  tools/call place_order             194  200     None       bom1::sin1::fj6zl-1798291176380-5de4a097432f
+ 50  13:19:36.554  modern  bearer(masked)  tools/call track_order             176  200     None       bom1::sin1::gf4fm-1798291176582-3552e6d52bdb
+ 51  13:19:36.735  modern  bearer(masked)  tools/call cancel_order            163  200     None       bom1::sin1::w8jmw-1798291176759-d8d24b66080c
+ 52  13:19:36.902  modern  bearer(masked)  tools/call place_order             158  200     None       bom1::sin1::r97gm-1798291176928-33ebf136caf7
+ 53  13:19:37.064  legacy  none                                               163  200     None       bom1::sin1::gf4fm-1798291177089-814acb6b8845
+ 54  13:19:37.229  modern  bearer(masked)  tools/call get_menu                160  200     None       bom1::sin1::gf4fm-1798291177252-5fecb369396f
+ 55  13:19:37.394  modern  bearer(masked)  tools/call add_to_cart             204  200     None       bom1::sin1::qzv24-1798291177420-e0e8f1d1e360
+ 56  13:19:37.602  modern  bearer(masked)  tools/call place_order             154  200     None       bom1::sin1::l2g2l-1798291177626-d54dded34ee1
+ 57  13:19:37.759  modern  bearer(masked)  tools/call preview_order           162  200     None       bom1::sin1::jksfk-1798291177785-f0b02f25b0a2
+ 58  13:19:37.924  modern  bearer(masked)  tools/call get_menu                171  200     None       bom1::sin1::4xqlb-1798291177955-f7f05dbf0265
+ 59  13:19:38.098  modern  bearer(masked)  tools/call add_to_cart             186  200     None       bom1::sin1::l2g2l-1798291178124-5e64ad6688e5
+ 60  13:19:38.287  modern  bearer(masked)  tools/call preview_order           204  200     None       bom1::sin1::l2g2l-1798291178319-1598545d5719
+ 61  13:19:38.494  legacy  none                                               160  200     None       bom1::sin1::9wvq5-1798291178526-94867b83993e
+ 62  13:19:38.657  modern  bearer(masked)  tools/call add_to_cart             169  200     None       bom1::sin1::r97gm-1798291178685-6e0d2e7447df
+ 63  13:19:38.829  modern  bearer(masked)  tools/call get_menu                148  200     None       bom1::sin1::r97gm-1798291178855-1abb080407f4
+ 64  13:19:38.980  modern  bearer(masked)  tools/call add_to_cart             160  200     None       bom1::sin1::l2g2l-1798291179003-90dc4cdafcec
+ 65  13:19:39.144  modern  bearer(masked)  tools/call add_to_cart             148  200     None       bom1::sin1::l2g2l-1798291179167-eba2444fe32c
+ 66  13:19:39.296  modern  bearer(masked)  tools/call place_order             152  200     None       bom1::sin1::l2g2l-1798291179320-a86c7ec343a6
+ 67  13:19:39.454  modern  bearer(masked)  tools/call add_to_cart             196  200     None       bom1::sin1::6r278-1798291179479-f517bc4e6ec8
+ 68  13:19:39.652  modern  bearer(masked)  tools/call preview_order           174  200     None       bom1::sin1::qzv24-1798291179677-6cadaf39e47b
+ 69  13:19:39.830  modern  bearer(masked)  tools/call add_to_cart             204  200     None       bom1::sin1::6r278-1798291179855-318c4db7e2d9
+ 70  13:19:40.038  modern  bearer(masked)  tools/call place_order             166  200     None       bom1::sin1::4xqlb-1798291180064-dc49337121dd
+ 71  13:19:40.206  modern  bearer(masked)  tools/call preview_order           190  200     None       bom1::sin1::4xqlb-1798291180231-fef194bd872d
+ 72  13:19:40.402  modern  bearer(masked)  tools/call preview_order           153  200     None       bom1::sin1::4xqlb-1798291180428-8af3832099ad
+ 73  13:19:40.559  modern  bearer(masked)  tools/call place_order             178  200     None       bom1::sin1::4xqlb-1798291180583-9f33da73f4ab
+ 74  13:19:40.740  modern  bearer(masked)  tools/call place_order             232  200     None       bom1::sin1::4xqlb-1798291180778-32a840b43530
+ 75  13:19:40.975  modern  bearer(masked)  tools/call cancel_order            189  200     None       bom1::sin1::4xqlb-1798291181002-5c9320ce6819
+
+## Failure classification
+
+No failures. 75 requests: 73 x HTTP 200, 2 x HTTP 401 (the expected no-token checks, both PASS), 0 without a response.
+x-vercel-mitigated: absent on all responses. Function region (x-vercel-id): sin1 on all.
+Latency per request: median 174 ms, p90 232 ms, max 1761 ms
+(earlier today in iad1, evals/smoke-live-20261226-182849.log: median 1564 ms, p90 3407 ms).
