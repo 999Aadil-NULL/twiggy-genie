@@ -40,19 +40,30 @@ describe("labelled options (choices)", () => {
 
   it("a named dish keeps only dishes with every word of it (Jeera Rice is never 'Top rated' here)", () => {
     expect(pickChoices(results, "paneer butter masala").some((c) => c.dish.dish_id === "D4")).toBe(false);
-    expect(pickChoices(results, null)[0]).toMatchObject({ labels: ["Cheapest"], dish: { dish_id: "D4" } }); // any dish counts without a target
+    // Without a target Jeera Rice (₹120, 4.9) is both the cheapest and the top rated: one card, both labels.
+    const any = pickChoices(results, null);
+    expect(any.map((c) => [c.labels, c.dish.dish_id])).toEqual([[["Cheapest", "Top rated"], "D4"], [["Fastest"], "D2"], [[], "D5"]]);
   });
 
-  it("each label is the best of the restaurants not yet shown; fewer restaurants, fewer options", () => {
+  it("labels are true overall: one option winning several shows them together; other slots have no label", () => {
     const two = [result("R1", "Both Place 1", 15, 3.5, [["D1", "Dosa", 90, 3.6]]), result("R2", "Star Place 2", 40, 4.5, [["D2", "Dosa", 150, 4.7]])];
-    expect(pickChoices(two, "dosa").map((c) => [c.labels, c.restaurantId])).toEqual([[["Cheapest"], "R1"], [["Fastest"], "R2"]]);
-    expect(pickChoices([two[0]], "dosa").map((c) => c.labels)).toEqual([["Cheapest"]]);
+    expect(pickChoices(two, "dosa").map((c) => [c.labels, c.restaurantId])).toEqual([[["Cheapest", "Fastest"], "R1"], [["Top rated"], "R2"]]);
+    const all = [result("R1", "Best Place 1", 10, 4.9, [["D1", "Dosa", 80, 4.9]]), result("R2", "B 2", 30, 4.0, [["D2", "Dosa", 120, 4.1]]), result("R3", "C 3", 35, 3.8, [["D3", "Dosa", 130, 4.4]]), result("R4", "D 4", 40, 3.5, [["D4", "Dosa", 140, 3.9]])];
+    expect(pickChoices(all, "dosa").map((c) => [c.labels, c.restaurantId])).toEqual([[["Cheapest", "Fastest", "Top rated"], "R1"], [[], "R3"], [[], "R2"]]);
     expect(pickChoices([], "dosa")).toEqual([]);
   });
 
-  it("never two options from one restaurant (dedupe)", () => {
+  it("never two options from one restaurant, and never a label on the wrong dish", () => {
+    // D2 is the top rated, but its restaurant is already shown with D1: "Top rated" is left out.
     const one = [result("R1", "Only Place 1", 30, 4, [["D1", "Dosa", 90, 3.0], ["D2", "Dosa (Special)", 150, 4.9]])];
-    expect(pickChoices(one, "dosa")).toMatchObject([{ labels: ["Cheapest"], dish: { dish_id: "D1" } }]);
+    expect(pickChoices(one, "dosa")).toMatchObject([{ labels: ["Cheapest", "Fastest"], dish: { dish_id: "D1" } }]);
+    // Each label matches the best of the whole pool: cheapest price, lowest ETA, highest rating.
+    const choices = pickChoices(results, "paneer butter masala");
+    const pbm = results.flatMap((r) => r.matching_dishes.filter((d) => d.name.startsWith("Paneer Butter Masala")).map((d) => ({ r, d })));
+    const card = (label: string) => choices.find((c) => c.labels.includes(label as never))!;
+    expect(card("Cheapest").dish.price).toBe(Math.min(...pbm.map(({ d }) => d.price)));
+    expect(card("Fastest").etaMinutes).toBe(Math.min(...pbm.map(({ r }) => r.eta_minutes)));
+    expect(card("Top rated").dish.rating).toBe(Math.max(...pbm.map(({ d }) => d.rating)));
   });
 
   it("follow-up results merge into the pool without duplicates", () => {
@@ -259,7 +270,12 @@ describe.skipIf(!process.env.DATABASE_URL)("Genie: opt-in choice end to end", as
       expect(r.matching_dishes).toHaveLength(1);
       expect(r.matching_dishes[0].name).toMatch(/Paneer Butter Masala/);
     }
-    expect(results.map((r: any) => r.choice_label).join(" · ").split(" · ").sort()).toEqual(["Cheapest", "Fastest", "Top rated"]);
+    // Each label once, and literally true across every option the searches found.
+    const labels = results.flatMap((r: any) => (r.choice_label ? r.choice_label.split(" · ") : []));
+    expect([...labels].sort()).toEqual(["Cheapest", "Fastest", "Top rated"]);
+    // The top rated paneer butter masala in Bengaluru is Dosa Co 25's Regular (4.8), found by the
+    // follow-up search although search lists only 3 dishes per restaurant.
+    expect(results.find((r: any) => r.choice_label.includes("Top rated")).matching_dishes[0]).toMatchObject({ dish_id: "D0621", rating: 4.8 });
     // Cheapest really is the cheapest paneer butter masala in Bengaluru (Chaat House 49, ₹184).
     expect(results.find((r: any) => r.choice_label.includes("Cheapest")).matching_dishes[0]).toMatchObject({ dish_id: "D1214", price: 184 });
     expect(turn.text).toBe("Here are the top safe options for you. Which one would you like?");
