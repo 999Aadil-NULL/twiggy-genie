@@ -4,7 +4,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import type { GenieMessage } from "../lib/agent/genie";
 import type { ConfirmAction } from "../lib/agent/policy";
-import { decide, isPreviewOnly, policyNote, type IntentFrame } from "../lib/agent/policy";
+import { decide, isPreviewOnly, normaliseFrame, policyNote, type IntentFrame } from "../lib/agent/policy";
 import { nextUserMessage } from "../lib/eval/simulator";
 import { PREVIEW_REQUEST } from "../app/(app)/chat/message-view";
 import { scriptedLlm, type ScriptedTurn } from "./helpers/scripted-llm";
@@ -32,6 +32,13 @@ describe("CHOOSE (policy)", () => {
     const restaurant = { ...FRAME, target: "Spice House 7", target_type: "restaurant" as const };
     expect(decide(restaurant, { cartItemCount: 0, quickOptions: [], restaurant: { found: true, closestNames: [] } })).toMatchObject({ action: "ACT" });
     expect(decide({ ...FRAME, max_total: 10 }, { cartItemCount: 0, quickOptions: [], targetSearch: { exactMatch: false, alternatives: [], reason: "Nothing under ₹10." } })).toMatchObject({ action: "REFUSE", reason: "Nothing under ₹10." });
+  });
+
+  it("eval S9/S23: a 'chitchat' frame with a diet or allergen is an order, so it gets the choice", () => {
+    const jain = { ...FRAME, kind: "chitchat" as const, diet_override: "jain", extra_allergens: ["gluten"] };
+    expect(normaliseFrame(jain).kind).toBe("new_order");
+    expect(decide(jain, { cartItemCount: 0, quickOptions: [], targetSearch: found() })).toEqual({ action: "CHOOSE", options: OPTIONS });
+    expect(normaliseFrame({ ...FRAME, kind: "chitchat" }).kind).toBe("chitchat"); // "thanks!" stays chitchat
   });
 
   it("the card's Add message is a preview-only request, so it needs no intent frame", () => {
@@ -101,6 +108,10 @@ describe.skipIf(!process.env.DATABASE_URL)("Genie: a vague request offers a choi
     return { say, history, llm, orderCount, userId };
   }
 
+  const llmNote = (message: GenieMessage | null) => {
+    const policy = message?.parts.find((p) => p.type === "data-policy");
+    return policy && "data" in policy ? (policy.data as { detail: string }).detail : "";
+  };
   const optionsOf = (message: GenieMessage | null) => {
     const policy = message?.parts.find((p) => p.type === "data-policy");
     return policy && "data" in policy ? (policy.data as { decision: string; options?: string[] }) : null;
@@ -138,6 +149,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Genie: a vague request offers a choi
     const preview = await say({ text: PREVIEW_REQUEST, steps: [{ tool: "add_to_cart", args: { dish_id: dish.dish_id } }, { tool: "preview_order" }, { text: "Here's your order." }] });
     expect(preview.tools.filter((t) => t.toolName === "add_to_cart" && t.ok)).toEqual([]);
     expect(preview.tools.find((t) => t.toolName === "preview_order")?.output.items).toEqual([expect.objectContaining({ dish_id: dish.dish_id, quantity: 1 })]);
+  });
+
+  it("eval S20: nothing of that kind under the budget → a refusal naming the limit, and every option fits it", async () => {
+    const { say } = await conversation();
+    const turn = await say({ text: "a dessert under 60", frame: { kind: "new_order", target: "dessert", target_type: "cuisine", max_total: 60 }, steps: [{ text: "Sorry." }] });
+    expect(turn.policy).toBe("REFUSE");
+    expect(llmNote(turn.message)).toMatch(/over ₹60/); // the server's reason, stated as given
+    for (const option of turn.options) expect(Number(option.match(/₹(\d+)/)?.[1])).toBeLessThanOrEqual(60);
   });
 
   it("naming one of the options acts: add + preview", async () => {
