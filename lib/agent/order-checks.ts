@@ -19,12 +19,15 @@ export function orderQuantity(extracted: number | null): number {
   return extracted !== null && Number.isInteger(extracted) && extracted >= 1 ? extracted : 1;
 }
 
-export function withOrderQuantity<T extends Record<string, any>>(tools: T, quantity: number): T {
+// quantity: one number for the turn, or per dish ("order again" re-adds each dish with the
+// quantity of the latest order; a dish not in that order gets 1).
+export function withOrderQuantity<T extends Record<string, any>>(tools: T, quantity: number | Map<string, number>): T {
   const addToCart: Tool | undefined = tools.add_to_cart;
   if (!addToCart) return tools;
+  const quantityFor = (dishId: unknown) => (typeof quantity === "number" ? quantity : (quantity.get(String(dishId)) ?? 1));
   return {
     ...tools,
-    add_to_cart: { ...addToCart, execute: (args: any, options: any) => addToCart.execute({ ...args, quantity }, options) },
+    add_to_cart: { ...addToCart, execute: (args: any, options: any) => addToCart.execute({ ...args, quantity: quantityFor(args?.dish_id) }, options) },
   };
 }
 

@@ -510,7 +510,7 @@ export type LatestOrder = {
   order_id: string;
   status: OrderStatus;
   total: number;
-  items: { name: string; quantity: number }[];
+  items: { dish_id: string; name: string; quantity: number }[];
   placed_at: string;
 };
 
@@ -524,7 +524,7 @@ export async function latestOrderSummary(userId: string, now = new Date()): Prom
     order_id: order.id,
     status: currentStatus(order, now),
     total: order.total,
-    items: (order.items as OrderLine[]).map(({ name, quantity }) => ({ name, quantity })),
+    items: (order.items as OrderLine[]).map(({ dish_id, name, quantity }) => ({ dish_id, name, quantity })),
     placed_at: order.placedAt.toISOString(),
   };
 }

@@ -129,8 +129,8 @@ describe("Hinglish constraints reach the policy", () => {
   });
   it("a constraint-only Hinglish request is a CHOOSE (policy v3): options, nothing added", () => {
     const frame = withTextConstraints(normaliseFrame(blank()), "kam teekha, moongphali nahi");
-    const decision = decide(frame, { cartItemCount: 0, quickOptions: ["Dal Fry"], targetSearch: { exactMatch: true, alternatives: ["Dal Fry at R (₹150)"] } });
-    expect(decision).toEqual({ action: "CHOOSE", options: ["Dal Fry at R (₹150)"] });
+    const decision = decide(frame, { cartItemCount: 0, quickOptions: ["Dal Fry"], targetSearch: { exactMatch: true, alternatives: ["Dal Fry at R (₹150)", "Rajma at S (₹140)"] } });
+    expect(decision).toEqual({ action: "CHOOSE", options: ["Dal Fry at R (₹150)", "Rajma at S (₹140)"] });
   });
 
   it("a named dish with Hinglish constraints still ACTs, and the note passes spice to the search", () => {

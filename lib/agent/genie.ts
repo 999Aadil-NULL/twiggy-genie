@@ -21,6 +21,7 @@ import { isHinglish } from "./signals";
 import { normaliseDiet } from "../commerce/diet";
 import { latestOrderSummary } from "../commerce/orders";
 import { knownNames } from "./names";
+import { mergeResults, pickChoices, pickedOption, optionParts, poolExtremes, type Choice, type ChoiceResult } from "./choices";
 import { fixedReply, liveStateNote, type FixedReplyKind, type LiveCart } from "./live-state";
 import { answeredPreview, budgetAckGiven, orderQuantity, waivesLimit, withBudgetAck, withOrderQuantity, withStatedConstraints, withStatedLimit, type StatedConstraints } from "./order-checks";
 import {
@@ -39,6 +40,11 @@ import {
   withNamedRestaurant,
   withScopedLimit,
   withTextConstraints,
+  asksToAddAgain,
+  asksToOrderAgain,
+  leavesChoiceToGenie,
+  asksForOptions,
+  wantsChoice,
   type ConfirmAction,
   type PreviousPolicy,
   type Decision,
@@ -60,7 +66,9 @@ const FRAME_CONTEXT_MESSAGES = 6;
 export type GenieDataParts = {
   // options: the quick choices of an ASK / NOT_FOUND / REFUSE / CHOOSE, shown as clickable chips.
   // limit: the whole-order max the user stated (₹), so the preview card can flag a total over it.
-  policy: { decision: Decision["action"]; detail: string; provider: string | null; options?: string[]; limit?: number };
+  // labels: policy v4's "Cheapest" / "Fastest" / "Top rated" of each option ("" for none).
+  // quantity: the quantity asked on this turn, so picking one of its options keeps it.
+  policy: { decision: Decision["action"]; detail: string; provider: string | null; options?: string[]; labels?: string[]; limit?: number; quantity?: number };
   provider: { step: number; provider: string };
   "tool-ms": { toolCallId: string; ms: number }; // how long each MCP tool call took
   // A provider's malformed tool call; that step was retried once on the next provider.
@@ -129,10 +137,14 @@ type SearchResult = {
   restaurant_id: string;
   name: string;
   cuisine: string;
-  matching_dishes: { dish_id: string; name: string; price: number }[];
+  rating: number;
+  eta_minutes: number;
+  matching_dishes: { dish_id: string; name: string; price: number; rating: number }[];
 };
 
 const MAX_MATCHES = 5;
+// search_restaurants' maximum: policy v4 compares every matching restaurant, not just the top few.
+const CHOICE_SEARCH_LIMIT = 20;
 
 // Safe dishes that contain every word of the target, labelled with their ids.
 function exactMatchLabels(target: string, results: SearchResult[]): string[] {
@@ -240,7 +252,9 @@ async function extractFrame(model: ReturnType<typeof getModel>, messages: GenieM
   }
 }
 
-async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: number, names: DishNames) {
+// choice: what decide's wantsChoice needs, so the extra option searches run only when the
+// options can actually be shown.
+async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: number, names: DishNames, choice: Pick<PolicyFacts, "direct" | "asksForOptions"> = {}) {
   // Every search here also teaches the status line the dish names ("Adding Masala Dosa…").
   const call = async (name: string, args: Record<string, unknown>) => {
     const result = await callTool(mcp, name, args);
@@ -258,6 +272,7 @@ async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: nu
   const facts: PolicyFacts = { cartItemCount, quickOptions: quick.ok ? dishOptions(quick.data.results) : [] };
   // The search behind the facts, kept so a CHOOSE reply can show its top results as cards.
   let search: ShownSearch | null = null;
+  let choices: Choice[] = [];
 
   if (frame.kind === "new_order" && frame.target && frame.restaurant) {
     // "fruit custard Desi Cafe 55 se": search that restaurant for the dish (item 4, 26 Dec).
@@ -291,41 +306,53 @@ async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: nu
         ? { found: false, closestNames: named.details?.closest_names ?? [] }
         : { found: true, closestNames: [] };
   } else if (frame.kind === "new_order" && frame.target) {
-    const input = { query: frame.target, ...extra, ...spiceArgs(frame) };
+    // Wide enough for policy v4 to compare restaurants (cheapest / fastest / top rated).
+    const input = { query: frame.target, ...extra, ...spiceArgs(frame), limit: CHOICE_SEARCH_LIMIT };
     const found = await call("search_restaurants", input);
     const results: SearchResult[] = found.ok ? found.data.results : [];
     const candidates = results.flatMap((r) => r.matching_dishes.map((d) => `${d.name} ${r.cuisine}`));
     const reason: string | undefined = found.ok ? found.data.empty_reason?.message : undefined;
+    // A specific dish ("rasmalai") keeps only dishes with every word of it; a kind of food
+    // ("Desserts", "chinese") keeps every match.
+    const namesDish = hasExactMatch(frame.target, results.flatMap((r) => r.matching_dishes.map((d) => d.name)));
+    const dishFilter = namesDish ? frame.target : null;
     facts.targetSearch = {
       // The server's empty_reason is the source of truth: present = no dish matches every word.
       exactMatch: found.ok && !reason && hasExactMatch(frame.target, candidates),
       alternatives: dishOptions(results),
       matches: exactMatchLabels(frame.target, results),
-      namesDish: hasExactMatch(frame.target, results.flatMap((r) => r.matching_dishes.map((d) => d.name))),
+      namesDish,
       ...(reason ? { reason } : {}),
     };
     if (found.ok) search = { input, data: found.data };
-    // A kind of food, not a dish ("kuch meetha 200 ke andar"): the options shown must also fit
-    // the stated budget and time, so search again with them.
+    // The options shown and the matches handed over must fit the stated budget and time too
+    // ("kuch meetha 200 ke andar", "paneer tikka under 250"), so search again with them.
     const hasLimits = frame.max_total !== null || frame.max_eta !== null;
-    if (facts.targetSearch.namesDish === false && frame.target_type !== "restaurant" && hasLimits) {
-      const withinInput = { query: frame.target, ...constraintArgs(frame), limit: MAX_MATCHES };
+    if (facts.targetSearch.exactMatch && hasLimits) {
+      const withinInput = { query: frame.target, ...constraintArgs(frame), limit: CHOICE_SEARCH_LIMIT };
       const within = await call("search_restaurants", withinInput);
       const fitting: SearchResult[] = within.ok ? within.data.results : [];
+      const fits = namesDish ? exactMatchLabels(frame.target, fitting).length > 0 : fitting.length > 0;
       // No empty_reason when the words match but nothing fits the limits: say which limits.
-      const why: string | undefined = within.ok ? (within.data.empty_reason?.message ?? (fitting.length === 0 ? `No ${frame.target.toLowerCase()} on the menus here fits ${limitsText(frame)}.` : undefined)) : undefined;
+      const why: string | undefined = within.ok
+        ? (within.data.empty_reason?.message ?? (fits ? undefined : `No ${frame.target.toLowerCase()} on the menus here fits ${limitsText(frame)}.`))
+        : undefined;
       facts.targetSearch = {
-        exactMatch: fitting.length > 0 && !why,
+        exactMatch: fits && !why,
         alternatives: dishOptions(fitting),
-        namesDish: false,
+        matches: namesDish ? exactMatchLabels(frame.target, fitting) : topDishLabels(fitting),
+        namesDish,
         ...(why ? { reason: why } : {}),
       };
       search = within.ok ? { input: withinInput, data: within.data } : null;
     }
+    if (search && facts.targetSearch.exactMatch && wantsChoice(frame, { ...choice, targetSearch: facts.targetSearch })) {
+      choices = await labelledChoices(call, search, dishFilter);
+    }
   } else if (frame.kind === "new_order" && hasRealConstraint(frame)) {
     // Constraint-only ("jain food, gluten free", "under 300"): Genie runs the search with exactly
     // those constraints and hands the model ids, instead of letting it improvise (eval S9).
-    const input = { ...constraintArgs(frame), limit: MAX_MATCHES };
+    const input = { ...constraintArgs(frame), limit: CHOICE_SEARCH_LIMIT };
     const found = await call("search_restaurants", input);
     const results: SearchResult[] = found.ok ? found.data.results : [];
     const reason: string | undefined = found.ok ? found.data.empty_reason?.message : undefined;
@@ -335,11 +362,19 @@ async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: nu
       matches: topDishLabels(results),
       ...(reason ? { reason } : {}),
     };
-    if (found.ok) search = { input, data: found.data };
+    if (found.ok) {
+      search = { input, data: found.data };
+      if (results.length > 0 && wantsChoice(frame, { ...choice, targetSearch: facts.targetSearch })) choices = await labelledChoices(call, search, null);
+    }
+  }
+  // Policy v4: the labelled options, for decide (texts) and for the CHOOSE cards (dish ids).
+  if (facts.targetSearch && choices.length > 0) {
+    facts.targetSearch.choices = choices.map((c) => ({ text: c.text, labels: c.labels }));
   }
   return {
     facts,
     search,
+    choices,
     city: quick.ok ? (quick.data.city as string) : null,
     unrecognised: (quick.ok ? quick.data.applied_constraints?.unrecognised_allergens : null) ?? [],
   };
@@ -347,17 +382,46 @@ async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: nu
 
 type ShownSearch = { input: Record<string, unknown>; data: { results: SearchResult[] } & Record<string, unknown> };
 
-const CHOICE_COUNT = 3;
+const REFINE_ROUNDS = 3;
+const RATING_STEP = 0.1; // dataset ratings have one decimal
+
+// Policy v4's options, after looking for cheaper and better-rated dishes than the first search
+// showed (it lists 3 dishes per restaurant), so "Cheapest" and "Top rated" are true. The extra
+// results go into the shown search too, so the cards can show the dish that won.
+async function labelledChoices(
+  call: (name: string, args: Record<string, unknown>) => Promise<ToolCallResult>,
+  search: ShownSearch,
+  target: string | null,
+): Promise<Choice[]> {
+  let results = search.data.results as ChoiceResult[];
+  const refine = async (extra: (pool: { minPrice: number; maxRating: number }) => Record<string, unknown> | null) => {
+    for (let round = 0; round < REFINE_ROUNDS; round++) {
+      const pool = poolExtremes(results, target);
+      const args = pool ? extra(pool) : null;
+      if (!args) return;
+      const more = await call("search_restaurants", { ...search.input, ...args });
+      const found: ChoiceResult[] = more.ok ? more.data.results : [];
+      if (poolExtremes(found, target) === null) return;
+      results = mergeResults(results, found);
+    }
+  };
+  const statedMax = typeof search.input.max_price === "number" ? search.input.max_price : Infinity;
+  await refine(({ minPrice }) => (minPrice - 1 >= 1 ? { max_price: Math.min(statedMax, minPrice - 1) } : null));
+  await refine(({ maxRating }) => (maxRating + RATING_STEP <= 5 ? { min_rating: Math.round((maxRating + RATING_STEP) * 10) / 10 } : null));
+  search.data = { ...search.data, results: results as SearchResult[] };
+  return pickChoices(results, target);
+}
 
 // A CHOOSE reply (no LLM): the search Genie already ran, as a search_restaurants tool part with
-// its top results (one dish each), so the chat shows dish cards with Add buttons and the trace
-// shows the real call. Then one question.
-function writeChoice(writer: { write: (chunk: GenieChunk) => void }, search: ShownSearch | null, hinglish: boolean) {
+// one card per option (its dish only, with its label), so the chat shows dish cards with Add
+// buttons and the trace shows the real call. Then one question.
+function writeChoice(writer: { write: (chunk: GenieChunk) => void }, search: ShownSearch | null, choices: Choice[], hinglish: boolean) {
   if (search) {
-    const results = search.data.results
-      .filter((r) => r.matching_dishes.length > 0)
-      .slice(0, CHOICE_COUNT)
-      .map((r) => ({ ...r, matching_dishes: r.matching_dishes.slice(0, 1) }));
+    const results = choices.flatMap((choice) => {
+      const result = search.data.results.find((r) => r.restaurant_id === choice.restaurantId);
+      const dish = result?.matching_dishes.find((d) => d.dish_id === choice.dish.dish_id);
+      return result && dish ? [{ ...result, matching_dishes: [dish], choice_label: choice.labels.join(" · ") }] : [];
+    });
     const toolCallId = `choice_${crypto.randomUUID()}`;
     writer.write({ type: "tool-input-available", toolCallId, toolName: "search_restaurants", input: search.input, dynamic: true });
     writer.write({
@@ -464,9 +528,37 @@ export function previousPolicy(messages: GenieMessage[]): PreviousPolicy | null 
     const part = message.parts.find((p) => p.type === "data-policy");
     if (!part || !("data" in part)) continue;
     const data = part.data as GenieDataParts["policy"];
-    return { decision: data.decision, options: data.options ?? [], limit: typeof data.limit === "number" ? data.limit : null };
+    return {
+      decision: data.decision,
+      options: data.options ?? [],
+      labels: data.labels ?? [],
+      limit: typeof data.limit === "number" ? data.limit : null,
+      quantity: typeof data.quantity === "number" ? data.quantity : null,
+    };
   }
   return null;
+}
+
+// Turns whose options the user can pick from ("the first one", a chip): CHOOSE, and the options
+// offered by ASK / NOT_FOUND / REFUSE.
+const PICKABLE = new Set(["CHOOSE", "ASK", "NOT_FOUND", "REFUSE"]);
+
+// The option picked from the previous turn, as a dish at a named restaurant (so the search runs
+// at that restaurant and Genie acts).
+function withPickedOption(frame: IntentFrame, text: string, previous: PreviousPolicy | null): { frame: IntentFrame; picked: boolean } {
+  if (!previous || !PICKABLE.has(previous.decision) || (frame.kind !== "new_order" && frame.kind !== "chitchat")) return { frame, picked: false };
+  const shown = previous.options.map((option, i) => ({ text: option, labels: (previous.labels?.[i] ?? "").split(" · ").filter(Boolean) }));
+  const index = pickedOption(text, frame.target, shown);
+  const parts = index === null ? null : optionParts(shown[index].text);
+  if (!parts) return { frame, picked: false };
+  return {
+    // Eval S5 (policy v4): "order 10 paneer biryanis" → pick an option → still 10.
+    frame: {
+      ...frame, kind: "new_order", target: parts.dish, target_type: "dish", restaurant: parts.restaurant, guessedDish: undefined, refers_to_cart: false,
+      quantity: frame.quantity ?? previous.quantity ?? null,
+    },
+    picked: true,
+  };
 }
 
 // ---- The turn ----
@@ -524,6 +616,7 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         let asked: { quantity: number | null; maxTotal: number | null; target: string | null } = { quantity: null, maxTotal: null, target: null };
         let stated: StatedConstraints = { diet: null, extraAllergens: [] };
         let shownSearch: ShownSearch | null = null;
+        let shownChoices: Choice[] = [];
         const cartItemCount = cart.ok ? cart.data.items.length : 0;
         const byRule = input.ruleFrames === false ? null : ruleFrame(latestText);
         // The previous turn's limit, for "make it two" / "preview it" on the same cart (limit scope).
@@ -531,25 +624,35 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         if (!confirmed && cartItemCount > 0 && isPreviewOnly(latestText)) {
           decision = { action: "ACT", previewCart: true };
           asked = { ...asked, maxTotal: previous?.limit ?? null };
+        } else if (!confirmed && asksToOrderAgain(latestText) && latestOrder && latestOrder.items.length > 0) {
+          // Policy v4: "order again" acts at once with the latest order's items (no frame call).
+          decision = { action: "ACT", reorder: latestOrder.items };
         } else if (!confirmed && byRule) {
           decision = decide(byRule, { cartItemCount, quickOptions: [] });
         } else if (!confirmed) {
           const numbered = await knownNames();
           // Normalised again after the text rules: a constraint they found can make it an order.
           const raw = normaliseFrame(await extractFrame(policyModel, input.messages, usage));
-          let frame = withScopedLimit(
-            normaliseFrame(withNamedRestaurant(withTextConstraints(raw, latestText, numbered), latestText, numbered.restaurants)),
-            previous,
-          );
+          // Eval S8 (policy v4): the option texts just shown end in a price ("… (₹184)"); a picked
+          // option is not a stated limit, so they are blanked like names before numbers are read.
+          const shownOptions = { ...numbered, dishes: [...numbered.dishes, ...(previous?.options ?? [])] };
+          const read = normaliseFrame(withNamedRestaurant(withTextConstraints(raw, latestText, shownOptions), latestText, numbered.restaurants));
+          // Policy v4: picking one of the options just shown ("the cheapest one", a chip, "pehla
+          // wala") orders that dish from that restaurant.
+          const picked = withPickedOption(read, latestText, previous);
+          let frame = withScopedLimit(picked.frame, previous);
           status(PHASE_TEXT.searching);
-          const gathered = await gatherFacts(mcp, frame, cartItemCount, names);
+          // Act without a choice when the user left it to Genie or picked one; options on request.
+          const direct = picked.picked || leavesChoiceToGenie(latestText) || asksToAddAgain(latestText);
+          const choice = { direct, asksForOptions: asksForOptions(latestText) };
+          const gathered = await gatherFacts(mcp, frame, cartItemCount, names, choice);
           // Guessed dish words the restaurant doesn't sell: the message named only the restaurant.
           if (frame.guessedDish && frame.restaurant && !gathered.facts.targetSearch) {
             frame = { ...frame, target: frame.restaurant, target_type: "restaurant", restaurant: undefined, guessedDish: undefined };
           }
           // The cart as it is, so "order it" / naming a cart dish again previews instead of re-adding.
           const cartItemNames: string[] = cart.ok ? cart.data.items.map((item: { name: string }) => item.name) : [];
-          decision = decide(frame, { ...gathered.facts, cartItemNames, cartOrderPhrase: isCartOrderPhrase(latestText) });
+          decision = decide(frame, { ...gathered.facts, cartItemNames, cartOrderPhrase: isCartOrderPhrase(latestText), ...choice });
           // Previewing the same cart keeps the limit it was built under.
           const previewsCart = decision.action === "ACT" && "previewCart" in decision;
           const maxTotal = frame.max_total ?? (previewsCart ? (previous?.limit ?? null) : null);
@@ -558,6 +661,7 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
           unrecognised = gathered.unrecognised;
           city = gathered.city;
           shownSearch = gathered.search;
+          shownChoices = gathered.choices;
         }
         // Fixed in code, not left to the model (UI review bug): a yes with an empty cart has
         // nothing to place (the previewed order was already placed), and a cart edit with an
@@ -578,13 +682,15 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
             detail: policyNote(decision),
             provider: policyProvider,
             ...("options" in decision ? { options: decision.options } : {}),
+            ...(decision.action === "CHOOSE" && decision.labels ? { labels: decision.labels } : {}),
             ...(asked.maxTotal !== null ? { limit: asked.maxTotal } : {}),
+            ...(asked.quantity !== null ? { quantity: asked.quantity } : {}),
           },
         });
 
         // A vague request gets its options from code: no model step, nothing added.
         if (decision.action === "CHOOSE") {
-          writeChoice(writer, shownSearch, isHinglish(recentUserText(input.messages)));
+          writeChoice(writer, shownSearch, shownChoices, isHinglish(recentUserText(input.messages)));
           return;
         }
 
@@ -594,8 +700,10 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         // What the user asked, enforced in code: the quantity on add_to_cart, and no preview over
         // their stated limit unless they waive it this turn.
         const maxTotal = waivesLimit(latestText) ? null : asked.maxTotal;
+        // "order again" keeps each dish's quantity from the latest order.
+        const quantities = "reorder" in decision ? new Map(decision.reorder.map((i) => [i.dish_id, i.quantity])) : orderQuantity(asked.quantity);
         const checked = withStatedConstraints(
-          withStatedLimit(withOrderQuantity(pick(allTools, allowed), orderQuantity(asked.quantity)), maxTotal),
+          withStatedLimit(withOrderQuantity(pick(allTools, allowed), quantities), maxTotal),
           stated,
         );
         // A yes to a preview that showed the over-budget warning is the budget acknowledgement.
