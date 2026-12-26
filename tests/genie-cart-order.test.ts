@@ -35,10 +35,10 @@ describe("ordering the cart (policy)", () => {
     expect(decide({ ...FRAME, target: "paneer biryani", target_type: "dish" }, { ...IN_CART, cartOrderPhrase: true })).toMatchObject({ kind: "new_order" });
   });
 
-  it("a cart-order phrase previews the cart, unless the cart is empty or the message adds a constraint", () => {
+  it("a cart-order phrase previews the cart (even with a budget from earlier), unless the cart is empty", () => {
     expect(decide({ ...FRAME, kind: "chitchat" }, { ...IN_CART, cartOrderPhrase: true })).toEqual({ action: "ACT", previewCart: true });
     expect(decide(FRAME, { ...IN_CART, cartItemCount: 0, cartItemNames: [], cartOrderPhrase: true })).toMatchObject({ action: "ASK" });
-    expect(decide({ ...FRAME, max_total: 300 }, { ...IN_CART, cartOrderPhrase: true })).not.toEqual({ action: "ACT", previewCart: true });
+    expect(decide({ ...FRAME, max_total: 300 }, { ...IN_CART, cartOrderPhrase: true })).toEqual({ action: "ACT", previewCart: true });
     // "make it two and order it" edits the cart first.
     expect(decide({ ...FRAME, kind: "edit_cart", refers_to_cart: true, quantity: 2 }, { ...IN_CART, cartOrderPhrase: true })).toEqual({ action: "ACT", kind: "edit_cart" });
   });

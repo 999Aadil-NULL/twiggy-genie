@@ -65,7 +65,9 @@ export type PolicyFacts = {
   // search_restaurants with query = target (only for dish/cuisine targets)
   // matches: safe dishes containing every word of the target, with ids, for the ACT note.
   // reason: the server's empty_reason message (why nothing matches), stated to the user as-is.
-  targetSearch?: { exactMatch: boolean; alternatives: string[]; matches?: string[]; reason?: string };
+  // namesDish: some result's dish NAME contains every word of the target ("rasmalai" yes,
+  // "Desserts" or "chinese" no): a specific dish, not just a kind of food.
+  targetSearch?: { exactMatch: boolean; alternatives: string[]; matches?: string[]; reason?: string; namesDish?: boolean };
   // a quick safe search with no query: options to offer when asking or refusing
   quickOptions: string[];
   // Names of the dishes already in the cart, and whether the latest message asks to order the
@@ -79,6 +81,9 @@ export type Decision =
   | { action: "ASK"; about: "empty_cart" }
   | { action: "NOT_FOUND"; name: string; closestNames: string[]; options: string[] }
   | { action: "REFUSE"; item: string; options: string[]; reason?: string }
+  // Constraints but no specific dish ("something spicy under 300", "kuch meetha 200 ke andar"):
+  // show the top safe options and let the user pick; nothing is added yet.
+  | { action: "CHOOSE"; options: string[] }
   // order: set for a new order, so the main loop is told to act (add + preview), not to list.
   // kind: what the user asked for, so the tool filter never drops the tool for it.
   | { action: "ACT"; kind?: IntentFrame["kind"]; matches?: string[]; order?: OrderAsk }
@@ -171,6 +176,12 @@ export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
     return reason ? { action: "REFUSE", item, options, reason } : { action: "REFUSE", item, options };
   }
 
+  // Live testing: picking one dish for a vague request felt like guessing. Offer the top safe
+  // options instead; a named dish (or a named restaurant) still goes straight to the preview.
+  if (facts.targetSearch && isVagueRequest(frame, facts.targetSearch.namesDish)) {
+    return { action: "CHOOSE", options: facts.targetSearch.alternatives };
+  }
+
   // Hand the exact safe matches to the main loop, so it doesn't re-search with worse filters.
   const matches = facts.targetSearch?.matches ?? [];
   const order: OrderAsk = {
@@ -191,6 +202,13 @@ const CART_ORDER_PATTERN =
 // "one more rasmalai", "another one": the user does want to add again.
 const ADD_AGAIN_PATTERN = /\b(?:more|another|extra|again|ek\s+aur|aur\s+ek)\b/i;
 
+// The whole message only asks to see the preview (the CHOOSE card's Add sends "Preview my
+// order"): with a full cart that needs no intent frame, so it costs no LLM call.
+const PREVIEW_ONLY = /^\s*(?:please\s+)?(?:preview(?:\s+(?:my|the)\s+(?:order|cart))?|show\s+(?:me\s+)?(?:the|my)\s+(?:preview|order))\s*(?:please)?\s*[.!]*\s*$/i;
+export function isPreviewOnly(text: string): boolean {
+  return PREVIEW_ONLY.test(text);
+}
+
 export function isCartOrderPhrase(text: string): boolean {
   return CART_ORDER_PATTERN.test(text) && !ADD_AGAIN_PATTERN.test(text);
 }
@@ -203,9 +221,16 @@ function ordersTheCart(frame: IntentFrame, facts: PolicyFacts): boolean {
   if (facts.cartItemCount === 0 || (frame.kind !== "new_order" && frame.kind !== "chitchat")) return false;
   const names = facts.cartItemNames ?? [];
   const targetInCart = frame.target !== null && hasExactMatch(frame.target, names);
-  // With no dish named, a budget or diet makes it a new request ("order something under 300").
-  if (facts.cartOrderPhrase) return frame.target === null ? !hasRealConstraint(frame) : targetInCart;
+  // A budget carried over from earlier ("preview it anyway") doesn't make it a new request: the
+  // stated limit is still enforced on preview_order (withStatedLimit).
+  if (facts.cartOrderPhrase) return frame.target === null || targetInCart;
   return frame.kind === "new_order" && !frame.refers_to_cart && targetInCart && frame.quantity === null;
+}
+
+// No dish named: no target at all, or a kind of food that no dish is named after.
+function isVagueRequest(frame: IntentFrame, namesDish: boolean | undefined): boolean {
+  if (frame.target === null) return true;
+  return frame.target_type !== "restaurant" && namesDish === false;
 }
 
 // "Add one Jeera Rice from X" names a new dish: that is an order, not an edit of the cart,
@@ -251,6 +276,8 @@ export function policyNote(decision: Decision): string {
         `${decision.reason ?? "no dish matching it is safe for this user's diet and allergens"} ` +
         `Offer these safe alternatives instead: ${list(decision.options)}. Never add "${decision.item}".`
       );
+    case "CHOOSE":
+      return `Policy: CHOOSE. No specific dish was named: show these top safe options and ask which one; add nothing yet. Options: ${list(decision.options)}.`;
     case "ACT":
       if ("previewCart" in decision) {
         return "Policy: PREVIEW CART. The user wants to order what is already in the cart. Do NOT add, change or remove anything: call preview_order now and show the preview, then wait for their yes.";

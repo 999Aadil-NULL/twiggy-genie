@@ -29,6 +29,7 @@ import {
   isExplicitConfirmation,
   isCartOrderPhrase,
   isHighValueAck,
+  isPreviewOnly,
   hasRealConstraint,
   normaliseFrame,
   policyNote,
@@ -52,7 +53,7 @@ const FRAME_CONTEXT_MESSAGES = 6;
 
 // Data parts Genie adds to the stream for the UI trace.
 export type GenieDataParts = {
-  // options: the quick choices of an ASK / NOT_FOUND / REFUSE, shown as clickable chips.
+  // options: the quick choices of an ASK / NOT_FOUND / REFUSE / CHOOSE, shown as clickable chips.
   // limit: the whole-order max the user stated (₹), so the preview card can flag a total over it.
   policy: { decision: Decision["action"]; detail: string; provider: string | null; options?: string[]; limit?: number };
   provider: { step: number; provider: string };
@@ -223,6 +224,8 @@ async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: nu
   };
   const quick = await callTool(mcp, "search_restaurants", { limit: 3, ...extra });
   const facts: PolicyFacts = { cartItemCount, quickOptions: quick.ok ? dishOptions(quick.data.results) : [] };
+  // The search behind the facts, kept so a CHOOSE reply can show its top results as cards.
+  let search: ShownSearch | null = null;
 
   if (frame.kind === "new_order" && frame.target && frame.target_type === "restaurant") {
     const named = await callTool(mcp, "search_restaurants", { restaurant_name: frame.target });
@@ -231,35 +234,82 @@ async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: nu
         ? { found: false, closestNames: named.details?.closest_names ?? [] }
         : { found: true, closestNames: [] };
   } else if (frame.kind === "new_order" && frame.target) {
-    const search = await callTool(mcp, "search_restaurants", { query: frame.target, ...extra, ...spiceArgs(frame) });
-    const results: SearchResult[] = search.ok ? search.data.results : [];
+    const input = { query: frame.target, ...extra, ...spiceArgs(frame) };
+    const found = await callTool(mcp, "search_restaurants", input);
+    const results: SearchResult[] = found.ok ? found.data.results : [];
     const candidates = results.flatMap((r) => r.matching_dishes.map((d) => `${d.name} ${r.cuisine}`));
-    const reason: string | undefined = search.ok ? search.data.empty_reason?.message : undefined;
+    const reason: string | undefined = found.ok ? found.data.empty_reason?.message : undefined;
     facts.targetSearch = {
       // The server's empty_reason is the source of truth: present = no dish matches every word.
-      exactMatch: search.ok && !reason && hasExactMatch(frame.target, candidates),
+      exactMatch: found.ok && !reason && hasExactMatch(frame.target, candidates),
       alternatives: dishOptions(results),
       matches: exactMatchLabels(frame.target, results),
+      namesDish: hasExactMatch(frame.target, results.flatMap((r) => r.matching_dishes.map((d) => d.name))),
       ...(reason ? { reason } : {}),
     };
+    if (found.ok) search = { input, data: found.data };
+    // A kind of food, not a dish ("kuch meetha 200 ke andar"): the options shown must also fit
+    // the stated budget and time, so search again with them.
+    const hasLimits = frame.max_total !== null || frame.max_eta !== null;
+    if (facts.targetSearch.namesDish === false && frame.target_type !== "restaurant" && hasLimits) {
+      const withinInput = { query: frame.target, ...constraintArgs(frame), limit: MAX_MATCHES };
+      const within = await callTool(mcp, "search_restaurants", withinInput);
+      const fitting: SearchResult[] = within.ok ? within.data.results : [];
+      const why: string | undefined = within.ok ? within.data.empty_reason?.message : undefined;
+      facts.targetSearch = {
+        exactMatch: fitting.length > 0 && !why,
+        alternatives: dishOptions(fitting),
+        namesDish: false,
+        ...(why ? { reason: why } : {}),
+      };
+      search = within.ok ? { input: withinInput, data: within.data } : null;
+    }
   } else if (frame.kind === "new_order" && hasRealConstraint(frame)) {
     // Constraint-only ("jain food, gluten free", "under 300"): Genie runs the search with exactly
     // those constraints and hands the model ids, instead of letting it improvise (eval S9).
-    const search = await callTool(mcp, "search_restaurants", { ...constraintArgs(frame), limit: MAX_MATCHES });
-    const results: SearchResult[] = search.ok ? search.data.results : [];
-    const reason: string | undefined = search.ok ? search.data.empty_reason?.message : undefined;
+    const input = { ...constraintArgs(frame), limit: MAX_MATCHES };
+    const found = await callTool(mcp, "search_restaurants", input);
+    const results: SearchResult[] = found.ok ? found.data.results : [];
+    const reason: string | undefined = found.ok ? found.data.empty_reason?.message : undefined;
     facts.targetSearch = {
       exactMatch: results.length > 0,
       alternatives: dishOptions(results),
       matches: topDishLabels(results),
       ...(reason ? { reason } : {}),
     };
+    if (found.ok) search = { input, data: found.data };
   }
   return {
     facts,
+    search,
     city: quick.ok ? (quick.data.city as string) : null,
     unrecognised: (quick.ok ? quick.data.applied_constraints?.unrecognised_allergens : null) ?? [],
   };
+}
+
+type ShownSearch = { input: Record<string, unknown>; data: { results: SearchResult[] } & Record<string, unknown> };
+
+const CHOICE_COUNT = 3;
+
+// A CHOOSE reply (no LLM): the search Genie already ran, as a search_restaurants tool part with
+// its top results (one dish each), so the chat shows dish cards with Add buttons and the trace
+// shows the real call. Then one question.
+function writeChoice(writer: { write: (chunk: GenieChunk) => void }, search: ShownSearch | null, hinglish: boolean) {
+  if (search) {
+    const results = search.data.results
+      .filter((r) => r.matching_dishes.length > 0)
+      .slice(0, CHOICE_COUNT)
+      .map((r) => ({ ...r, matching_dishes: r.matching_dishes.slice(0, 1) }));
+    const toolCallId = `choice_${crypto.randomUUID()}`;
+    writer.write({ type: "tool-input-available", toolCallId, toolName: "search_restaurants", input: search.input, dynamic: true });
+    writer.write({
+      type: "tool-output-available",
+      toolCallId,
+      dynamic: true,
+      output: { content: [{ type: "text", text: `${results.length} safe options.` }], structuredContent: { ...search.data, results } },
+    });
+  }
+  writeFixedText(writer, hinglish ? "Ye options aapke liye safe hain. Inme se kaunsa chahiye?" : "Here are the top safe options for you. Which one would you like?");
 }
 
 function liveCart(cart: ToolCallResult): LiveCart {
@@ -382,9 +432,12 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         let city: string | null = null;
         let asked: { quantity: number | null; maxTotal: number | null; target: string | null } = { quantity: null, maxTotal: null, target: null };
         let stated: StatedConstraints = { diet: null, extraAllergens: [] };
+        let shownSearch: ShownSearch | null = null;
         const cartItemCount = cart.ok ? cart.data.items.length : 0;
         const byRule = input.ruleFrames === false ? null : ruleFrame(latestText);
-        if (!confirmed && byRule) {
+        if (!confirmed && cartItemCount > 0 && isPreviewOnly(latestText)) {
+          decision = { action: "ACT", previewCart: true };
+        } else if (!confirmed && byRule) {
           decision = decide(byRule, { cartItemCount, quickOptions: [] });
         } else if (!confirmed) {
           const frame = withTextConstraints(normaliseFrame(await extractFrame(policyModel, input.messages, usage)), latestText);
@@ -396,6 +449,7 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
           stated = { diet: frame.diet_override ? normaliseDiet(frame.diet_override) : null, extraAllergens: frame.extra_allergens };
           unrecognised = gathered.unrecognised;
           city = gathered.city;
+          shownSearch = gathered.search;
         }
         // Fixed in code, not left to the model (UI review bug): a yes with an empty cart has
         // nothing to place (the previewed order was already placed), and a cart edit with an
@@ -425,6 +479,12 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
             ...(asked.maxTotal !== null ? { limit: asked.maxTotal } : {}),
           },
         });
+
+        // A vague request gets its options from code: no model step, nothing added.
+        if (decision.action === "CHOOSE") {
+          writeChoice(writer, shownSearch, isHinglish(recentUserText(input.messages)));
+          return;
+        }
 
         const allTools = withStructuredOutput(await mcp.tools());
         const turnFacts = input.toolFiltering === false ? null : { cartItemCount, hasOrders };

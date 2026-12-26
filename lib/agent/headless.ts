@@ -16,7 +16,7 @@ export type HeadlessTurn = {
   text: string;
   tools: ToolTrace[];
   policy: string | null;
-  options: string[]; // quick options the policy offered (ASK / NOT_FOUND / REFUSE)
+  options: string[]; // quick options the policy offered (ASK / NOT_FOUND / REFUSE / CHOOSE)
   error: string | null;
 };
 
