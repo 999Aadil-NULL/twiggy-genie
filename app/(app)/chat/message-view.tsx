@@ -12,7 +12,9 @@ import { MenuResults, SearchResults } from "./result-cards";
 import { ToolTrace } from "./tool-trace";
 import { isOkResult, policyOf, providersOf, retriesOf, structuredOf, textOf, traceRows, type ToolPart } from "./trace-model";
 
-const OPTION_DECISIONS = new Set(["ASK", "NOT_FOUND", "REFUSE"]);
+const OPTION_DECISIONS = new Set(["ASK", "NOT_FOUND", "REFUSE", "CHOOSE"]);
+// After Add on a CHOOSE card, Genie goes on to the preview of what was just added.
+export const PREVIEW_REQUEST = "Preview my order";
 
 // Which card a message shows: its preview if it made one, else its last search or menu.
 function cardPart(message: GenieMessage): ToolPart | null {
@@ -88,6 +90,7 @@ export function MessageView({ message, latest, streaming, turnMs, placedOrders, 
   const text = shown?.toolName === "preview_order" ? previewLead(fullText) : fullText;
   const data = shown ? structuredOf(shown) : null;
   const options = latest && !busy && policy && OPTION_DECISIONS.has(policy.decision) ? (policy.options ?? []) : [];
+  const onAdded = latest && policy?.decision === "CHOOSE" ? () => send(PREVIEW_REQUEST) : undefined;
 
   return (
     <div className="flex gap-3">
@@ -95,7 +98,7 @@ export function MessageView({ message, latest, streaming, turnMs, placedOrders, 
       <span className="flex shrink-0 self-start max-sm:hidden"><GenieGlyph size="sm" /></span>
       <div className="min-w-0 flex-1 rounded-[16px] rounded-tl-[6px] border border-line bg-surface px-4 py-3 shadow-soft">
         {text ? <Markdown text={text} /> : streaming ? <TypingDots /> : null}
-        {shown?.toolName === "search_restaurants" ? <SearchResults data={data} /> : null}
+        {shown?.toolName === "search_restaurants" ? <SearchResults data={data} onAdded={onAdded} /> : null}
         {shown?.toolName === "get_menu" ? <MenuResults data={data} /> : null}
         {shown?.toolName === "preview_order" ? <PreviewFor preview={data as Preview} active={latest && !busy} placedOrders={placedOrders} limit={limit} restoredPreviews={restoredPreviews} /> : null}
         {options.length > 0 ? (

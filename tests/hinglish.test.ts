@@ -123,9 +123,15 @@ describe("Hinglish constraints reach the policy", () => {
     expect(withTextConstraints(blank({ diet_override: "jain" }), "shakahari khana").diet_override).toBe("jain");
     expect(withTextConstraints(blank({ diet_override: "nonveg" }), "kuch accha").diet_override).toBe("nonveg");
   });
-  it("a constraint-only Hinglish request ACTs, and the note passes spice to the search", () => {
+  it("a constraint-only Hinglish request is a CHOOSE (policy v3): options, nothing added", () => {
     const frame = withTextConstraints(normaliseFrame(blank()), "kam teekha, moongphali nahi");
-    const decision = decide(frame, { cartItemCount: 0, quickOptions: ["Dal Fry"], targetSearch: { exactMatch: true, alternatives: [] } });
+    const decision = decide(frame, { cartItemCount: 0, quickOptions: ["Dal Fry"], targetSearch: { exactMatch: true, alternatives: ["Dal Fry at R (₹150)"] } });
+    expect(decision).toEqual({ action: "CHOOSE", options: ["Dal Fry at R (₹150)"] });
+  });
+
+  it("a named dish with Hinglish constraints still ACTs, and the note passes spice to the search", () => {
+    const frame = withTextConstraints(normaliseFrame({ ...blank(), target: "dal fry", target_type: "dish" }), "kam teekha dal fry, moongphali nahi");
+    const decision = decide(frame, { cartItemCount: 0, quickOptions: ["Dal Fry"], targetSearch: { exactMatch: true, alternatives: [], namesDish: true } });
     expect(decision).toMatchObject({ action: "ACT", order: { extraAllergens: ["peanut"], spice: { max: 2 } } });
     expect(policyNote(decision)).toContain("spice_max 2");
   });

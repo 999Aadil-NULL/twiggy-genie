@@ -154,7 +154,7 @@ describe.skipIf(!process.env.DATABASE_URL)("order checks in a real Genie turn (s
 
   it('"masala dosa under ₹300": a model asking for 2 gets 1 (₹286), the preview runs and carries the limit', async () => {
     const { userId, results } = await conversation([
-      { text: "masala dosa under ₹300", frame: UNDER_300, steps: [{ tool: "add_to_cart", args: { dish_id: "D0008", quantity: 2 } }, { tool: "preview_order" }, { text: "₹286, reply yes." }] },
+      { text: "masala dosa under ₹300", frame: { ...UNDER_300, target: "masala dosa", target_type: "dish" }, steps: [{ tool: "add_to_cart", args: { dish_id: "D0008", quantity: 2 } }, { tool: "preview_order" }, { text: "₹286, reply yes." }] },
     ]);
     expect((await viewCart(userId)).items).toMatchObject([{ dish_id: "D0008", quantity: 1, line_total: 286 }]);
     const preview = results[0].tools.find((t) => t.toolName === "preview_order")!;
@@ -176,7 +176,7 @@ describe.skipIf(!process.env.DATABASE_URL)("order checks in a real Genie turn (s
 
   it("a cart over the limit is not previewed (no confirmation id); cheaper options are offered; 'anyway' lets it through", async () => {
     const { userId, results } = await conversation([
-      { text: "a dosa under ₹300", frame: UNDER_300, steps: [{ tool: "add_to_cart", args: { dish_id: "D0001" } }, { tool: "preview_order" }, { text: "That is over ₹300." }] },
+      { text: "a dosa under ₹300", frame: { ...UNDER_300, target: "dosa", target_type: "dish" }, steps: [{ tool: "add_to_cart", args: { dish_id: "D0001" } }, { tool: "preview_order" }, { text: "That is over ₹300." }] },
       { text: "preview it anyway", frame: UNDER_300, steps: [{ tool: "preview_order" }, { text: "₹343, reply yes." }] },
     ]);
     const held = results[0].tools.find((t) => t.toolName === "preview_order")!;

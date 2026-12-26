@@ -18,7 +18,8 @@ export type DishData = {
 };
 export type RestaurantData = { id: string; name: string; cuisine: string; rating: number; is_open: boolean; eta_minutes: number };
 
-function AddButton({ dishId }: { dishId: string }) {
+// onAdded: what happens after a successful add (on CHOOSE cards: go on to the preview).
+function AddButton({ dishId, onAdded }: { dishId: string; onAdded?: () => void }) {
   const { refreshCart } = useChatActions();
   const [state, setState] = useState<{ status: "idle" | "adding" | "added" } | { status: "blocked"; code: string; message: string }>({ status: "idle" });
   async function add() {
@@ -27,6 +28,7 @@ function AddButton({ dishId }: { dishId: string }) {
     if (response.ok) {
       setState({ status: "added" });
       refreshCart();
+      onAdded?.();
       return;
     }
     const error = (await response.json().catch(() => null))?.error;
@@ -49,7 +51,7 @@ function AddButton({ dishId }: { dishId: string }) {
   );
 }
 
-export function DishCard({ dish, restaurant }: { dish: DishData; restaurant: RestaurantData }) {
+export function DishCard({ dish, restaurant, onAdded }: { dish: DishData; restaurant: RestaurantData; onAdded?: () => void }) {
   return (
     <article className="flex min-w-0 flex-col gap-2 rounded-[14px] border border-line bg-surface p-3">
       <div className="flex items-start gap-2">
@@ -73,7 +75,7 @@ export function DishCard({ dish, restaurant }: { dish: DishData; restaurant: Res
             <span className="inline-flex items-center gap-0.5 text-xs text-ink-muted"><Star aria-hidden className="size-3 fill-turmeric text-turmeric" /> {dish.rating.toFixed(1)}</span>
           </span>
         </div>
-        {dish.orderable !== false && restaurant.is_open ? <AddButton dishId={dish.dish_id} /> : null}
+        {dish.orderable !== false && restaurant.is_open ? <AddButton dishId={dish.dish_id} onAdded={onAdded} /> : null}
       </div>
     </article>
   );
@@ -95,7 +97,7 @@ export function RestaurantRow({ restaurant }: { restaurant: RestaurantData }) {
 const MAX_RESTAURANTS = 3;
 const MAX_MENU_DISHES = 6;
 
-export function SearchResults({ data }: { data: any }) {
+export function SearchResults({ data, onAdded }: { data: any; onAdded?: () => void }) {
   const results = (data.results ?? []).slice(0, MAX_RESTAURANTS);
   if (results.length === 0) return null;
   return (
@@ -107,7 +109,7 @@ export function SearchResults({ data }: { data: any }) {
             <RestaurantRow restaurant={restaurant} />
             <div className="grid grid-cols-3 gap-2 max-sm:grid-cols-1">
               {r.matching_dishes.map((dish: DishData) => (
-                <DishCard key={dish.dish_id} dish={dish} restaurant={restaurant} />
+                <DishCard key={dish.dish_id} dish={dish} restaurant={restaurant} onAdded={onAdded} />
               ))}
             </div>
           </div>
