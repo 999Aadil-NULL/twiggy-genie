@@ -275,6 +275,7 @@ Scored from database state on 39 test requests: 34 succeeded with 0 constraint v
 | 26 Dec | **Human:** policy v3: constraints but no specific dish → CHOOSE (top 3 safe options as cards, one question, nothing added); a named dish still acts. "No specific dish" = no target, or a target no dish name contains (a cuisine or kind of food) | `lib/agent/policy.ts`, `lib/agent/genie.ts` |
 | 26 Dec | A chitchat frame with a diet, allergen, budget or time limit is an order (eval S9/S23); refusal options apply the stated price/time limits (eval S20) | `lib/agent/policy.ts`, `lib/agent/genie.ts` |
 | 26 Dec | **Human:** voice reads a spoken summary, never the raw reply; end of speech after 900 ms of silence (own timer, continuous recognition) | `lib/ui/voice.ts`, `app/(app)/chat/use-voice.ts` |
+| 26 Dec | **Human:** Vercel functions run in `sin1` (`vercel.json` `regions`), next to Neon in `aws-ap-southeast-1` (confirmed from the database hosts, prod and test); before, they ran in `iad1` | `vercel.json`, ARCHITECTURE §6 |
 | 23 Dec | Conflict errors (closed, diet, allergen, mismatch) use HTTP 409 | `lib/commerce/cart.ts` |
 | 23 Dec | `typecheck` = `next typegen && tsc --noEmit` (route types such as `LayoutProps` are generated) | `package.json` |
 | 23 Dec | esbuild allowed to run its install script (`pnpm-workspace.yaml` `allowBuilds`); needed by tsx/drizzle-kit/vitest | `pnpm-workspace.yaml` |
