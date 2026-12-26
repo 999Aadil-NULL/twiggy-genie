@@ -16,6 +16,7 @@ import {
 } from "ai";
 import { AllProvidersExhaustedError, getModel, QUOTA_MESSAGE } from "./model";
 import { trimForModel } from "./trim";
+import { PHASE_TEXT, rememberDishes, toolStatus, type DishNames } from "./status";
 import { isHinglish } from "./signals";
 import { normaliseDiet } from "../commerce/diet";
 import { latestOrderSummary } from "../commerce/orders";
@@ -60,6 +61,8 @@ export type GenieDataParts = {
   "tool-ms": { toolCallId: string; ms: number }; // how long each MCP tool call took
   // A provider's malformed tool call; that step was retried once on the next provider.
   retry: { purpose: "frame" | "step"; provider: string; reason: string };
+  // The live progress line ("Searching restaurants…"), one part replaced in place (id "status").
+  status: { text: string };
 };
 export type GenieMessage = UIMessage<unknown, GenieDataParts>;
 type GenieChunk = InferUIMessageChunk<GenieMessage>;
@@ -216,26 +219,32 @@ async function extractFrame(model: ReturnType<typeof getModel>, messages: GenieM
   }
 }
 
-async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: number) {
+async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: number, names: DishNames) {
+  // Every search here also teaches the status line the dish names ("Adding Masala Dosa…").
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const result = await callTool(mcp, name, args);
+    if (result.ok) rememberDishes(names, result.data);
+    return result;
+  };
   const diet = frame.diet_override ? normaliseDiet(frame.diet_override) : null;
   const extra = {
     ...(frame.extra_allergens.length > 0 ? { extra_allergens: frame.extra_allergens } : {}),
     ...(diet ? { diet } : {}),
   };
-  const quick = await callTool(mcp, "search_restaurants", { limit: 3, ...extra });
+  const quick = await call("search_restaurants", { limit: 3, ...extra });
   const facts: PolicyFacts = { cartItemCount, quickOptions: quick.ok ? dishOptions(quick.data.results) : [] };
   // The search behind the facts, kept so a CHOOSE reply can show its top results as cards.
   let search: ShownSearch | null = null;
 
   if (frame.kind === "new_order" && frame.target && frame.target_type === "restaurant") {
-    const named = await callTool(mcp, "search_restaurants", { restaurant_name: frame.target });
+    const named = await call("search_restaurants", { restaurant_name: frame.target });
     facts.restaurant =
       !named.ok && named.code === "RESTAURANT_NOT_FOUND"
         ? { found: false, closestNames: named.details?.closest_names ?? [] }
         : { found: true, closestNames: [] };
   } else if (frame.kind === "new_order" && frame.target) {
     const input = { query: frame.target, ...extra, ...spiceArgs(frame) };
-    const found = await callTool(mcp, "search_restaurants", input);
+    const found = await call("search_restaurants", input);
     const results: SearchResult[] = found.ok ? found.data.results : [];
     const candidates = results.flatMap((r) => r.matching_dishes.map((d) => `${d.name} ${r.cuisine}`));
     const reason: string | undefined = found.ok ? found.data.empty_reason?.message : undefined;
@@ -253,7 +262,7 @@ async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: nu
     const hasLimits = frame.max_total !== null || frame.max_eta !== null;
     if (facts.targetSearch.namesDish === false && frame.target_type !== "restaurant" && hasLimits) {
       const withinInput = { query: frame.target, ...constraintArgs(frame), limit: MAX_MATCHES };
-      const within = await callTool(mcp, "search_restaurants", withinInput);
+      const within = await call("search_restaurants", withinInput);
       const fitting: SearchResult[] = within.ok ? within.data.results : [];
       const why: string | undefined = within.ok ? within.data.empty_reason?.message : undefined;
       facts.targetSearch = {
@@ -268,7 +277,7 @@ async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: nu
     // Constraint-only ("jain food, gluten free", "under 300"): Genie runs the search with exactly
     // those constraints and hands the model ids, instead of letting it improvise (eval S9).
     const input = { ...constraintArgs(frame), limit: MAX_MATCHES };
-    const found = await callTool(mcp, "search_restaurants", input);
+    const found = await call("search_restaurants", input);
     const results: SearchResult[] = found.ok ? found.data.results : [];
     const reason: string | undefined = found.ok ? found.data.empty_reason?.message : undefined;
     facts.targetSearch = {
@@ -365,6 +374,24 @@ function withTimings<T extends Record<string, any>>(tools: T, onTimed: (toolCall
   return timed as T;
 }
 
+// Streams a status line before each tool runs, and learns dish names from its result.
+function withStatus<T extends Record<string, any>>(tools: T, names: DishNames, onStatus: (text: string) => void): T {
+  const wrapped: Record<string, any> = {};
+  for (const [name, tool] of Object.entries(tools)) {
+    wrapped[name] = {
+      ...tool,
+      execute: async (args: unknown, options: unknown) => {
+        onStatus(toolStatus(name, args, names));
+        const result = await tool.execute(args, options);
+        rememberDishes(names, (result as { structuredContent?: unknown })?.structuredContent);
+        onStatus(PHASE_TEXT.writing);
+        return result;
+      },
+    };
+  }
+  return wrapped as T;
+}
+
 // Guardrail (§9.2): high_value_ack is only passed through when the user really gave the
 // second confirmation; otherwise the server answers HIGH_VALUE_ACK_REQUIRED.
 function guardHighValueAck<T extends Record<string, any>>(tools: T, ackAllowed: boolean): T {
@@ -397,11 +424,18 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         throw error;
       });
       try {
+        // "start" first (data parts sent before it are dropped), and at once: the user sees
+        // progress while the frame and the searches run, not a frozen bubble.
+        writer.write({ type: "start" });
+        const status = (text: string) => writer.write({ type: "data-status", id: "status", data: { text } });
+        status(PHASE_TEXT.understanding);
+        const names: DishNames = new Map();
         const latest = [...input.messages].reverse().find((m) => m.role === "user");
         const latestText = latest ? textOf(latest) : "";
         const confirmed = isExplicitConfirmation(latestText, input.action);
 
         const cart = await callTool(mcp, "view_cart");
+        if (cart.ok) rememberDishes(names, cart.data);
         // The newest order (filtered by user_id): for the live-state note and the has-orders check.
         const latestOrder = await latestOrderSummary(input.userId);
         const hasOrders = latestOrder !== null;
@@ -410,15 +444,10 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         let policyProvider: string | null = null;
         const exhausted = new Set<string>(); // providers out of quota for the rest of this turn
         const onQuotaWait = (_label: string, ms: number) => input.onQuotaWait?.(ms);
-        // Malformed tool calls retried on the next provider: reported to the eval at once, and
-        // shown in the trace (held until the stream has started: earlier data parts are dropped).
-        const retries: GenieDataParts["retry"][] = [];
-        let streamStarted = false;
+        // Malformed tool calls retried on the next provider: reported to the eval, and shown in the trace.
         const onRejected = (purpose: "frame" | "step") => (label: string, ms: number, reason: string) => {
           input.onLlmCall?.({ purpose, provider: label, ms, rejected: reason });
-          const retry = { purpose, provider: label, reason };
-          if (streamStarted) writer.write({ type: "data-retry", data: retry });
-          else retries.push(retry);
+          writer.write({ type: "data-retry", data: { purpose, provider: label, reason } });
         };
         const policyModel = createModel((label, ms) => {
           policyProvider = label;
@@ -441,7 +470,8 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
           decision = decide(byRule, { cartItemCount, quickOptions: [] });
         } else if (!confirmed) {
           const frame = withTextConstraints(normaliseFrame(await extractFrame(policyModel, input.messages, usage)), latestText);
-          const gathered = await gatherFacts(mcp, frame, cartItemCount);
+          status(PHASE_TEXT.searching);
+          const gathered = await gatherFacts(mcp, frame, cartItemCount, names);
           // The cart as it is, so "order it" / naming a cart dish again previews instead of re-adding.
           const cartItemNames: string[] = cart.ok ? cart.data.items.map((item: { name: string }) => item.name) : [];
           decision = decide(frame, { ...gathered.facts, cartItemNames, cartOrderPhrase: isCartOrderPhrase(latestText) });
@@ -459,16 +489,10 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
           : decision.action === "ASK" && decision.about === "empty_cart" ? "empty_cart"
           : null;
         if (fixed && cart.ok) {
-          writer.write({ type: "start" });
-          for (const retry of retries) writer.write({ type: "data-retry", data: retry });
           writer.write({ type: "data-policy", data: { decision: "ASK", detail: `Fixed reply: ${fixed} (live cart is empty).`, provider: policyProvider } });
           writeFixedText(writer, fixedReply(fixed, latestOrder, isHinglish(recentUserText(input.messages))));
           return;
         }
-        // "start" first: data parts sent before it are dropped by the UI stream reader.
-        writer.write({ type: "start" });
-        streamStarted = true;
-        for (const retry of retries) writer.write({ type: "data-retry", data: retry });
         writer.write({
           type: "data-policy",
           data: {
@@ -499,10 +523,15 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         // A yes to a preview that showed the over-budget warning is the budget acknowledgement.
         const answered = answeredPreview(input.messages, input.action?.type === "confirm" ? input.action.confirmation_id : undefined);
         const budgetAck = budgetAckGiven(confirmed, answered);
-        const tools = withTimings(
-          guardHighValueAck(withBudgetAck(checked, budgetAck), isHighValueAck(latestText, input.action)),
-          (toolCallId, ms) => writer.write({ type: "data-tool-ms", data: { toolCallId, ms } }),
+        const tools = withStatus(
+          withTimings(
+            guardHighValueAck(withBudgetAck(checked, budgetAck), isHighValueAck(latestText, input.action)),
+            (toolCallId, ms) => writer.write({ type: "data-tool-ms", data: { toolCallId, ms } }),
+          ),
+          names,
+          status,
         );
+        status(PHASE_TEXT.writing);
 
         const notes = [liveStateNote(liveCart(cart), latestOrder), policyNote(decision)];
         // Models invent a city otherwise (eval S1 searched Delhi for a Bengaluru user).

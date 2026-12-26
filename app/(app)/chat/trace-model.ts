@@ -3,6 +3,7 @@
 // No React here, so the UI states can be tested with fixture messages.
 import type { GenieMessage } from "@/lib/agent/genie";
 import type { Cart } from "./sidebar";
+import { RUNNING_TEXT } from "@/lib/agent/status";
 
 export type Part = GenieMessage["parts"][number];
 export type ToolPart = Extract<Part, { type: "dynamic-tool" }>;
@@ -123,19 +124,6 @@ export function traceRows(message: GenieMessage): TraceRow[] {
 
 // ---- Friendly steps: each tool result in plain words (the default view) ----
 
-const RUNNING_TEXT: Record<string, string> = {
-  search_restaurants: "Searching restaurants…",
-  get_menu: "Opening the menu…",
-  add_to_cart: "Adding to your cart…",
-  update_cart_item: "Updating your cart…",
-  remove_from_cart: "Updating your cart…",
-  clear_cart: "Emptying your cart…",
-  view_cart: "Checking your cart…",
-  preview_order: "Preparing your order preview…",
-  place_order: "Placing your order…",
-  track_order: "Checking your order…",
-  cancel_order: "Cancelling your order…",
-};
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -328,6 +316,21 @@ export function latestToolCart(message: GenieMessage | undefined): { id: string;
     if (part.toolName === "preview_order") {
       return { id: part.toolCallId, cart: { restaurant_name: data.restaurant?.name ?? null, items: data.items ?? [], total: data.total ?? 0, eta_minutes: data.eta_minutes ?? null, warnings: data.warnings ?? [] } };
     }
+  }
+  return null;
+}
+
+// The live progress line of a message that is still streaming: the latest status Genie sent,
+// or what a running tool is doing. Shown until the reply text arrives (or under it while a
+// later tool runs).
+export function liveStatus(message: GenieMessage): string | null {
+  const parts = message.parts;
+  const last = parts.findLast((p) => p.type === "text" || p.type === "dynamic-tool");
+  if (last?.type === "text" && last.text.trim()) return null; // the reply itself is streaming
+  const status = parts.findLast((p) => p.type === "data-status");
+  if (status && "data" in status) return (status.data as { text: string }).text;
+  if (last?.type === "dynamic-tool" && last.state !== "output-available" && last.state !== "output-error") {
+    return RUNNING_TEXT[last.toolName] ?? "Working…";
   }
   return null;
 }

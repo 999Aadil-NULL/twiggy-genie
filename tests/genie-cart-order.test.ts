@@ -103,12 +103,17 @@ describe.skipIf(!process.env.DATABASE_URL)("Genie: ordering the cart previews it
 
   const inProcessFetch = (async (url: string | URL | Request, init?: RequestInit) => mcpRoute.POST(new Request(url, init))) as typeof fetch;
 
-  async function conversation() {
+  async function newUser() {
     const userId = await createUserWithProfile({
       email: null, passwordHash: null, name: null, isEval: true, diet: "veg", allergens: [], city: "Bengaluru",
     });
     createdUserIds.push(userId);
     const { token } = await mintToken(userId, "cart-order-test");
+    return { userId, token };
+  }
+
+  async function conversation() {
+    const { userId, token } = await newUser();
     const llm = scriptedLlm();
     const history: GenieMessage[] = [];
     const say = async (turn: Turn) => {
@@ -126,7 +131,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Genie: ordering the cart previews it
       return { ...result, steps: steps.count };
     };
     const orderCount = async () => (await getDb().select().from(schema.orders).where(eq(schema.orders.userId, userId))).length;
-    return { say, history, llm, orderCount };
+    return { say, history, llm, orderCount, userId, token };
   }
 
   const ADD_RASMALAI: Turn = {
@@ -153,6 +158,24 @@ describe.skipIf(!process.env.DATABASE_URL)("Genie: ordering the cart previews it
     expect(preview?.output.items).toEqual([expect.objectContaining({ dish_id: "D0151", quantity: 1 })]);
     expect(llm.systemPrompts.at(-1)).toContain("Policy: PREVIEW CART");
     expect(await cartQuantity(say)).toBe(1);
+  });
+
+  it("streams live steps before the text: understanding, searching, 'Adding Rasmalai…', writing", async () => {
+    const { runGenie } = await import("../lib/agent/genie");
+    const { say, history, llm, userId, token } = await conversation();
+    await say(ADD_RASMALAI);
+    // The second Rasmalai: its name comes from the cart Genie reads at the start of the turn.
+    const more: Turn = { text: "one more rasmalai", frame: { kind: "new_order", target: "rasmalai", target_type: "dish", quantity: 1 }, steps: [{ tool: "add_to_cart", args: { dish_id: "D0151" } }, { text: "Added." }] };
+    const messages: GenieMessage[] = [...history, { id: "u2", role: "user", parts: [{ type: "text", text: more.text }] }];
+    llm.setTurn(more, messages);
+    const chunks: any[] = [];
+    const reader = runGenie({ mcpUrl: "http://localhost:3000/mcp", token, userId, messages, createModel: llm.createModel, fetch: inProcessFetch }).getReader();
+    for (let next = await reader.read(); !next.done; next = await reader.read()) chunks.push(next.value);
+    expect(chunks[0].type).toBe("start");
+    const steps = chunks.filter((c) => c.type === "data-status").map((c) => c.data.text);
+    expect(steps).toEqual(["Understanding your request…", "Searching restaurants…", "Writing the reply…", "Adding Rasmalai…", "Writing the reply…"]);
+    const adding = chunks.findIndex((c) => c.type === "data-status" && c.data.text === "Adding Rasmalai…");
+    expect(adding).toBeLessThan(chunks.findIndex((c) => c.type === "text-delta"));
   });
 
   it("'order it' and 'place the order' with a full cart preview it; 'one more rasmalai' still adds", async () => {
