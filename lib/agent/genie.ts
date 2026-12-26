@@ -27,6 +27,7 @@ import {
   hasExactMatch,
   intentFrameSchema,
   isExplicitConfirmation,
+  isCartOrderPhrase,
   isHighValueAck,
   hasRealConstraint,
   normaliseFrame,
@@ -388,7 +389,9 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         } else if (!confirmed) {
           const frame = withTextConstraints(normaliseFrame(await extractFrame(policyModel, input.messages, usage)), latestText);
           const gathered = await gatherFacts(mcp, frame, cartItemCount);
-          decision = decide(frame, gathered.facts);
+          // The cart as it is, so "order it" / naming a cart dish again previews instead of re-adding.
+          const cartItemNames: string[] = cart.ok ? cart.data.items.map((item: { name: string }) => item.name) : [];
+          decision = decide(frame, { ...gathered.facts, cartItemNames, cartOrderPhrase: isCartOrderPhrase(latestText) });
           asked = { quantity: frame.quantity, maxTotal: frame.max_total, target: frame.target };
           stated = { diet: frame.diet_override ? normaliseDiet(frame.diet_override) : null, extraAllergens: frame.extra_allergens };
           unrecognised = gathered.unrecognised;

@@ -68,6 +68,10 @@ export type PolicyFacts = {
   targetSearch?: { exactMatch: boolean; alternatives: string[]; matches?: string[]; reason?: string };
   // a quick safe search with no query: options to offer when asking or refusing
   quickOptions: string[];
+  // Names of the dishes already in the cart, and whether the latest message asks to order the
+  // cart ("order it", "rasmalai ka order confirm kar do"): see ordersTheCart.
+  cartItemNames?: string[];
+  cartOrderPhrase?: boolean;
 };
 
 export type Decision =
@@ -77,7 +81,9 @@ export type Decision =
   | { action: "REFUSE"; item: string; options: string[]; reason?: string }
   // order: set for a new order, so the main loop is told to act (add + preview), not to list.
   // kind: what the user asked for, so the tool filter never drops the tool for it.
-  | { action: "ACT"; kind?: IntentFrame["kind"]; matches?: string[]; order?: OrderAsk };
+  | { action: "ACT"; kind?: IntentFrame["kind"]; matches?: string[]; order?: OrderAsk }
+  // The user wants to order what is already in the cart: preview it, add nothing.
+  | { action: "ACT"; previewCart: true };
 
 export type OrderAsk = {
   quantity: number | null;
@@ -136,6 +142,9 @@ export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
   if ((frame.kind === "edit_cart" || frame.refers_to_cart) && facts.cartItemCount === 0) {
     return { action: "ASK", about: "empty_cart" };
   }
+  // Live testing bug: with 1 Rasmalai in the cart, "rasmalai ka order confirm kar do" was read as
+  // a new order and added a second one. Ordering the cart is a preview, never another add.
+  if (ordersTheCart(frame, facts)) return { action: "ACT", previewCart: true };
   if (frame.kind !== "new_order") return { action: "ACT", kind: frame.kind };
 
   // A named restaurant that doesn't exist in the city: say so, never substitute (§12.8).
@@ -173,6 +182,30 @@ export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
     ...(frame.spice ? { spice: frame.spice } : {}),
   };
   return matches.length > 0 ? { action: "ACT", kind: "new_order", matches, order } : { action: "ACT", kind: "new_order", order };
+}
+
+// "order it", "place it", "confirm kar do", "rasmalai ka order", "checkout": asks to order what
+// was chosen. Not "order a biryani": the dish named is checked against the cart separately.
+const CART_ORDER_PATTERN =
+  /\b(?:(?:order|confirm|place)\s+(?:it|this|that|them|now|kar\s*do|karo|kardo|kar\s*dijiye|the\s+order|my\s+order|my\s+cart|the\s+cart)|(?:ka|ki|ke)\s+order|checkout|check\s+out|preview)\b/i;
+// "one more rasmalai", "another one": the user does want to add again.
+const ADD_AGAIN_PATTERN = /\b(?:more|another|extra|again|ek\s+aur|aur\s+ek)\b/i;
+
+export function isCartOrderPhrase(text: string): boolean {
+  return CART_ORDER_PATTERN.test(text) && !ADD_AGAIN_PATTERN.test(text);
+}
+
+// True when the latest message orders the cart as it is: a cart-order phrase with no dish or
+// only dishes already in the cart, or naming a cart dish again with no quantity (a quantity is
+// a real change, handled by the normal path).
+function ordersTheCart(frame: IntentFrame, facts: PolicyFacts): boolean {
+  // A cart edit ("make it two and order it") changes the cart first: the normal path.
+  if (facts.cartItemCount === 0 || (frame.kind !== "new_order" && frame.kind !== "chitchat")) return false;
+  const names = facts.cartItemNames ?? [];
+  const targetInCart = frame.target !== null && hasExactMatch(frame.target, names);
+  // With no dish named, a budget or diet makes it a new request ("order something under 300").
+  if (facts.cartOrderPhrase) return frame.target === null ? !hasRealConstraint(frame) : targetInCart;
+  return frame.kind === "new_order" && !frame.refers_to_cart && targetInCart && frame.quantity === null;
 }
 
 // "Add one Jeera Rice from X" names a new dish: that is an order, not an edit of the cart,
@@ -219,6 +252,9 @@ export function policyNote(decision: Decision): string {
         `Offer these safe alternatives instead: ${list(decision.options)}. Never add "${decision.item}".`
       );
     case "ACT":
+      if ("previewCart" in decision) {
+        return "Policy: PREVIEW CART. The user wants to order what is already in the cart. Do NOT add, change or remove anything: call preview_order now and show the preview, then wait for their yes.";
+      }
       if (decision.order) return actOnOrderNote(decision.order, decision.matches);
       return "Policy: ACT. Use the tools to do what the user asked.";
   }
@@ -308,6 +344,7 @@ export const BASE_TOOLS = [
 // The tools the policy itself chose: these are never filtered out.
 export function chosenTools(decision: Decision): string[] {
   if (decision.action !== "ACT") return [];
+  if ("previewCart" in decision) return ["view_cart", "preview_order"];
   if (decision.order) return ["add_to_cart", "preview_order"]; // ACT on a new order = add + preview
   if (decision.kind === "track") return ["track_order"];
   if (decision.kind === "cancel") return ["track_order", "cancel_order"];
@@ -320,6 +357,11 @@ export function chosenTools(decision: Decision): string[] {
 export function allowedToolNames(allTools: string[], decision: Decision, confirmed: boolean, turn: TurnFacts | null = null): string[] {
   const guarded = (decision.action === "ACT" ? allTools : allTools.filter((name) => READ_ONLY_TOOLS.includes(name)))
     .filter((name) => name !== "place_order" || confirmed);
+  // Guardrail: ordering the cart can't change it, so no cart tool is offered (the model can't
+  // add the dish a second time even if it tries).
+  if (decision.action === "ACT" && "previewCart" in decision) {
+    return guarded.filter((name) => ["view_cart", "preview_order", "place_order"].includes(name));
+  }
   if (!turn) return guarded;
   const chosen = chosenTools(decision);
   return guarded.filter((name) => {
