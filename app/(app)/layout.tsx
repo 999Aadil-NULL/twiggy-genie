@@ -1,4 +1,4 @@
-// App shell for logged-in pages (UI_GUIDE.md §3): top bar + constraint bar, profile loaded
+// App shell for logged-in pages: top bar + constraint bar, profile loaded
 // once on the server and shared with client components.
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";

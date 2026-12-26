@@ -1,10 +1,10 @@
-// Small shared UI pieces (UI_GUIDE.md §2, §4.3). Tailwind only, no component library.
+// Small shared UI pieces. Tailwind only, no component library.
 import { Flame, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 
 // max-lg:min-h-11: these styles are also used on links, which the 44 px touch rule in
-// globals.css doesn't reach (UI_GUIDE §9).
-// Buttons: filled ones use paprika-dark (UI_GUIDE §2): white on paprika (#D9480F) is only
+// globals.css doesn't reach.
+// Buttons: filled ones use paprika-dark: white on paprika (#D9480F) is only
 // 4.3:1, under the 4.5:1 the quality bar asks for (§10); paprika itself is kept for accents.
 export const button = {
   primary:

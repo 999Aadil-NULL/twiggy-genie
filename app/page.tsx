@@ -1,4 +1,4 @@
-// Landing page (UI_GUIDE.md §5): the first thing judges see. Ordered from simple to technical
+// Landing page: the first thing judges see. Ordered from simple to technical
 // (human request, 25 Dec): plain promise → how it works → why it's safe → any assistant →
 // results → the developer details at the bottom.
 import { ArrowRight, Bike, BookOpen, Bot, Check, Clock, FileText, GitFork, KeyRound, Leaf, MessageSquare, Plug, Search, Server, ShieldBan, ShieldCheck, ShieldX, Store } from "lucide-react";

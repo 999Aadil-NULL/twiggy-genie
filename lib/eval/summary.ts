@@ -31,7 +31,7 @@ type Prices = Record<string, { input_per_m: number | null; output_per_m: number 
 
 const PRICES_FILE = "evals/prices.json";
 const NOTES_FILE = "evals/notes.md"; // hand-written notes on the runs, copied into the summary
-const LANDING_FILE = "evals/landing.json"; // the numbers the landing page shows (UI_GUIDE.md §5.5)
+const LANDING_FILE = "evals/landing.json"; // the numbers the landing page shows
 
 export type LandingNumbers = {
   provisional: boolean; // true until every intent has a record

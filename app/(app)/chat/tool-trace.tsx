@@ -1,5 +1,5 @@
 "use client";
-// UI_GUIDE.md §4.2: what Genie did, under each assistant message. Default: friendly steps in
+// What Genie did, under each assistant message. Default: friendly steps in
 // plain words ("Found 4 restaurants", "Blocked: contains peanut"), blocked steps in red. The
 // "Developer view" switch shows the raw trace: tool names, args, JSON, timing and provider.
 import { Check, ChevronDown, ChevronRight, Copy, LoaderCircle, Settings, ShieldX, TriangleExclamationPoint } from "lucide-react";

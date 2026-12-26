@@ -1,5 +1,5 @@
 "use client";
-// UI_GUIDE.md §7: one order, live via SSE (EventSource reconnects silently). Cancel is
+// One order, live via SSE (EventSource reconnects silently). Cancel is
 // offered only while PLACED/ACCEPTED; the server enforces that rule anyway.
 import { ArrowLeft, Clock, MapPin } from "lucide-react";
 import Link from "next/link";

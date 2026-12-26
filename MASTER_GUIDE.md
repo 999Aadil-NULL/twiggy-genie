@@ -1,7 +1,7 @@
 # MASTER_GUIDE.md: Twiggy Genie build spec (for Claude Code)
 
 > **Read this whole file before writing code.** It is the single source of truth.
-> Rationale and sources: `RESEARCH.md`. Dataset: `twiggy_genie_v1/` (read-only, never edit it).
+> Dataset: `twiggy_genie_v1/` (read-only, never edit it).
 > If something is not specified here, **stop and ask the human**; do not invent a design.
 > Deadline: submit by **Sun 27 Dec 2026, 18:00 IST** (hard close 23:59). Live link must stay up until 31 Jan 2027.
 
@@ -72,7 +72,7 @@ EVAL_TOKEN_ENABLED=true
 
 ```
 twiggy/
-  MASTER_GUIDE.md  RESEARCH.md  HANDOFF.md  README.md  ARCHITECTURE.md  CLAUDE.md
+  MASTER_GUIDE.md  HANDOFF.md  README.md  ARCHITECTURE.md
   twiggy_genie_v1/            # dataset, read-only
   app/
     mcp/route.ts              # MCP endpoint (/mcp)
@@ -271,7 +271,7 @@ No cron, no worker. Pure function `deriveStatus(order, now)`; offsets in **real 
 - **Genie's server-side tool filter:** the `place_order` tool is **withheld from the model** unless the latest user message is an explicit confirmation (`/^(yes|y|confirm|place it|go ahead|haan|haa|ha|ok place)\b/i`, a message made only of Hinglish yes words (haan, theek hai, kar do, order kar do), or the Confirm button, which sends `{type:'confirm', confirmation_id}`). A typed message containing nahi/nahin/mat/mana/ruko/cancel is never a confirmation ("haan nahi" is a no). This makes "waits for yes" a code property in Genie too.
 - High-value: if preview has `requires_high_value_ack`, the card shows a **second explicit confirm** ("Yes, place ₹X order"); only then is `high_value_ack:true` allowed.
 
-### 9.3 Ask-vs-act policy (hybrid; RESEARCH.md §4)
+### 9.3 Ask-vs-act policy (hybrid)
 Step A: model produces (via a small `generateObject` call or a first-step tool `plan_intent`, prefer `generateObject`) an intent frame:
 `{ kind: 'new_order'|'edit_cart'|'track'|'cancel'|'chitchat', target: string|null (dish/cuisine/restaurant), quantity: number|null, max_total: number|null, max_eta: number|null, extra_allergens: string[], diet_override: string|null, refers_to_cart: boolean }`
 Step B: `policy.ts` (code) decides:
@@ -317,7 +317,7 @@ Also return a short human-readable `content[0].text` summary alongside `structur
 
 | # | Day | Milestone | Done when |
 |---|---|---|---|
-| M0 | Wed AM | Scaffold Next.js + Drizzle + Neon, schema, seed, `.env.example`, Vitest, CLAUDE.md, HANDOFF.md, **deploy hello-world to Vercel** | `pnpm db:seed` → 120/3000 rows; live URL returns 200 |
+| M0 | Wed AM | Scaffold Next.js + Drizzle + Neon, schema, seed, `.env.example`, Vitest, HANDOFF.md, **deploy hello-world to Vercel** | `pnpm db:seed` → 120/3000 rows; live URL returns 200 |
 | M1 | Wed | Auth (signup/login/logout/profile), token mint/revoke, `/api/eval/token` | curl eval token → `{token}`; isolation test: user A can't read B's cart/orders |
 | M2 | Wed–Thu | diet.ts, eta.ts, search, menu, cart services + REST routes | unit tests for every diet × allergen case; closed restaurant rejected |
 | M3 | Thu | Orders: preview/confirmations/place/track/cancel, simulator | tests: no id → fail; expired; reused; other user's id; cart changed; >2000 without ack; double-place race |

@@ -1,4 +1,4 @@
-# Live MCP smoke, 2026-12-26 18:49 IST (13:19 UTC), after functions moved to sin1 (971451d)
+# Live MCP smoke, 2026-12-26 18:49 IST (13:19 UTC), after functions moved to sin1 (37d8016)
 # pnpm mcp:smoke --base-url https://twiggy-genie-seven-jet.vercel.app (both eras, run once)
 # Tokens: none appear in this output; the request trace masks the authorization header and logs no bodies.
 

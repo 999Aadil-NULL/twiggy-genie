@@ -1,5 +1,5 @@
 "use client";
-// UI_GUIDE.md §3: the user's constraints, always visible (40 px, sticky under the top bar).
+// The user's constraints, always visible (40 px, sticky under the top bar).
 // §9: a horizontally scrollable chip row below 1024 px.
 import { Ban, MapPin, Wallet } from "lucide-react";
 import { ALLERGENS } from "@/lib/commerce/diet";

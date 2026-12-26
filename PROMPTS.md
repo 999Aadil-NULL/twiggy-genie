@@ -29,7 +29,7 @@ If a session runs out of usage mid-way, start a new one and say: **"Continue fro
 
 ## Prompt 1: M0 scaffold, schema, seed, first deploy
 ```
-Read CLAUDE.md, then MASTER_GUIDE.md fully, then HANDOFF.md. Do milestone
+Read MASTER_GUIDE.md fully, then HANDOFF.md. Do milestone
 M0 only (MASTER_GUIDE §11).
 
 The repo root is this folder (D:\twiggy). It already contains the planning
@@ -53,7 +53,7 @@ The repo root is this folder (D:\twiggy). It already contains the planning
 7. Commit, push. Then tell me the exact steps to import the repo in
    Vercel and set env vars (I will do it), and wait.
 
-Do not start M1. Finish with the CLAUDE.md final-message format.
+Do not start M1. Finish with the usual final-message format.
 ```
 **Then you:** import the repo in Vercel, add the env vars (with `APP_URL` = your Vercel URL), deploy, and open the URL.
 

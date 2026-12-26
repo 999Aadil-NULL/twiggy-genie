@@ -1,4 +1,4 @@
-// M7 part 2b (UI_GUIDE.md §9): the PWA manifest and the mobile cart summary bar. Pure; no DB.
+// M7 part 2b: the PWA manifest and the mobile cart summary bar. Pure; no DB.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";

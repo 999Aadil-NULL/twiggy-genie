@@ -1,5 +1,5 @@
 "use client";
-// UI_GUIDE.md §4.5: auto-growing textarea (max 6 lines), Enter sends, Shift+Enter = newline.
+// Auto-growing textarea (max 6 lines), Enter sends, Shift+Enter = newline.
 // Voice bonus: a mic button where the browser has SpeechRecognition (hidden otherwise), English
 // or Hindi, live interim text in the box. A spoken confirmation is held for a tap, never sent by
 // itself (lib/ui/voice.ts). A speaker switch reads Genie's replies aloud.

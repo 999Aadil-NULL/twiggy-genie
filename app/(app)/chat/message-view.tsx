@@ -1,5 +1,5 @@
 "use client";
-// One chat message (UI_GUIDE.md §4.1–4.4): bubble text, cards from tool results, the
+// One chat message: bubble text, cards from tool results, the
 // preview card, clarifying option chips and the tool trace.
 import { RefreshCw } from "lucide-react";
 import { Markdown, previewLead } from "@/components/markdown";
