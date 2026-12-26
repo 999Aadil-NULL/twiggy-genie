@@ -15,7 +15,7 @@ import { mealTime, suggestionsFor, type MealTime } from "@/lib/ui/suggestions";
 import { useProfile } from "@/components/profile-context";
 import { MessageView, TypingDots } from "./message-view";
 import { ActiveOrder, CartPanel, YourUsual, type Cart, type OrderRow } from "./sidebar";
-import { isQuotaMessage, limitsByMessage, orderChanges, placedOrders } from "./trace-model";
+import { isQuotaMessage, latestToolCart, limitsByMessage, orderChanges, placedOrders } from "./trace-model";
 import { useGenieChat } from "./use-genie-chat";
 import { useSpeechOutput } from "./use-voice";
 import { speakableText } from "@/lib/ui/voice";
@@ -80,9 +80,14 @@ export default function ChatPage() {
   const suggestions = useSuggestions();
   const bottom = useRef<HTMLDivElement>(null);
 
+  // Only the newest cart read may land: an older, slower response must not overwrite it.
+  const cartRead = useRef(0);
   const refreshCart = useCallback(async () => {
-    const response = await fetch("/api/cart");
-    if (response.ok) setCart(await response.json());
+    const read = ++cartRead.current;
+    const response = await fetch("/api/cart", { cache: "no-store" });
+    if (!response.ok) return;
+    const fresh = (await response.json()) as Cart;
+    if (read === cartRead.current) setCart(fresh);
   }, []);
   const refreshOrders = useCallback(async () => {
     const response = await fetch("/api/orders");
@@ -125,7 +130,17 @@ export default function ChatPage() {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy]);
 
-  // Live cart: refresh whenever another tool call finishes, not only at the end of the turn.
+  // Live cart: after EVERY cart or preview tool result of the running turn, show the cart that
+  // result returned, then re-read it (a newer read supersedes any older one still in flight).
+  const shownToolCart = useRef<string | null>(null);
+  useEffect(() => {
+    const latest = busy ? latestToolCart(messages.at(-1)) : null;
+    if (!latest || latest.id === shownToolCart.current) return;
+    shownToolCart.current = latest.id;
+    cartRead.current++; // any read already in flight is older than this result
+    setCart(latest.cart);
+  }, [busy, messages]);
+  // Other tools (place_order empties the cart) still trigger a re-read as they finish.
   const finishedTools = messages.flatMap((m) => m.parts).filter((p) => p.type === "dynamic-tool" && p.state === "output-available").length;
   useEffect(() => {
     if (finishedTools > 0) refreshCart();

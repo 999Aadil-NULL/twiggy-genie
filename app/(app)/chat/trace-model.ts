@@ -2,6 +2,7 @@
 // status (ok / blocked by a server guardrail / error), result summaries and cards.
 // No React here, so the UI states can be tested with fixture messages.
 import type { GenieMessage } from "@/lib/agent/genie";
+import type { Cart } from "./sidebar";
 
 export type Part = GenieMessage["parts"][number];
 export type ToolPart = Extract<Part, { type: "dynamic-tool" }>;
@@ -309,4 +310,24 @@ export function countdown(expiresAt: string, now: number): string | null {
   const left = Math.floor((new Date(expiresAt).getTime() - now) / 1000);
   if (left <= 0) return null;
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+}
+
+const CART_TOOLS = new Set(["view_cart", "add_to_cart", "update_cart_item", "remove_from_cart", "clear_cart"]);
+
+// The cart as the latest successful cart or preview tool result in this message showed it,
+// keyed by that call's id. The sidebar shows it at once (live testing: the sidebar said 1x
+// while the preview card said 2x), then re-reads /api/cart to be sure.
+export function latestToolCart(message: GenieMessage | undefined): { id: string; cart: Cart } | null {
+  const parts = (message?.parts ?? []).filter((part): part is ToolPart => part.type === "dynamic-tool" && isOkResult(part));
+  for (const part of parts.reverse()) {
+    const data = structuredOf(part);
+    if (!data) continue;
+    if (CART_TOOLS.has(part.toolName)) {
+      return { id: part.toolCallId, cart: { restaurant_name: data.restaurant_name ?? null, items: data.items ?? [], total: data.total ?? 0, eta_minutes: data.eta_minutes ?? null, warnings: data.warnings ?? [] } };
+    }
+    if (part.toolName === "preview_order") {
+      return { id: part.toolCallId, cart: { restaurant_name: data.restaurant?.name ?? null, items: data.items ?? [], total: data.total ?? 0, eta_minutes: data.eta_minutes ?? null, warnings: data.warnings ?? [] } };
+    }
+  }
+  return null;
 }
