@@ -201,7 +201,7 @@ function blockedStep(code: string | null, details: any): string {
     case "BUDGET_ACK_REQUIRED":
       return "Waiting: the total is over your budget, so it needs your OK";
     case "OVER_STATED_LIMIT":
-      return details?.max_total !== undefined ? `Blocked: over your ${rupees(details.max_total)} limit` : "Blocked: over the limit you set";
+      return details?.max_total !== undefined ? `Blocked: over the ${rupees(details.max_total)} limit you mentioned` : "Blocked: over the limit you mentioned";
     case "ORDER_NOT_CANCELLABLE":
       return "Blocked: too late to cancel";
     default:
@@ -279,14 +279,13 @@ export function orderChanges(messages: GenieMessage[]): number {
     .length;
 }
 
-// The whole-order limit (₹) in force at each message: the latest one the user stated, carried
-// forward until a later turn states another.
+// The whole-order limit (₹) in force at each message: the one Genie applied on that turn. The
+// server decides its scope (the request it was said in and edits of that cart), so a new request
+// starts without one (limit scope, 26 Dec).
 export function limitsByMessage(messages: GenieMessage[]): (number | null)[] {
-  let current: number | null = null;
   return messages.map((message) => {
     const limit = policyOf(message)?.limit;
-    if (typeof limit === "number") current = limit;
-    return current;
+    return typeof limit === "number" ? limit : null;
   });
 }
 

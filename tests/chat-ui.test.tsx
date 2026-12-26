@@ -104,7 +104,7 @@ describe("chat trace model", () => {
     expect(blocked("DIET_CONFLICT", { veg_type: "nonveg", diet: "veg" })).toBe("Blocked: not vegetarian");
     expect(blocked("RESTAURANT_CLOSED", {})).toBe("Blocked: the restaurant is closed");
     expect(blocked("CONFIRMATION_USED", { order_id: "ord_1" })).toBe("Blocked: this order was already placed");
-    expect(blocked("OVER_STATED_LIMIT", { cart_total: 620, max_total: 500 })).toBe("Blocked: over your ₹500 limit");
+    expect(blocked("OVER_STATED_LIMIT", { cart_total: 620, max_total: 500 })).toBe("Blocked: over the ₹500 limit you mentioned");
     expect(friendlyStep(row("add_to_cart", "error", { error: "x" }))).toBe("Something went wrong on this step");
   });
 
@@ -188,17 +188,18 @@ describe("chat message rendering", () => {
     expect(placed).not.toContain("Confirm order");
   });
 
-  it('preview over the stated limit shows "Over your ₹X limit"; within it, no chip', () => {
+  it('preview over the stated limit shows "Over the ₹X limit you mentioned"; within it, no chip', () => {
     const message: GenieMessage = { id: "a7", role: "assistant", parts: [tool("t7", "preview_order", {}, ok({ ...PREVIEW, warnings: [] }))] };
-    expect(render(message, { limit: 300 })).toContain("Over your ₹300 limit"); // total ₹544
+    expect(render(message, { limit: 300 })).toContain("Over the ₹300 limit you mentioned"); // total ₹544
     expect(render(message, { limit: 600 })).not.toContain("limit");
-    expect(render(message)).not.toContain("Over your");
+    expect(render(message)).not.toContain("limit you mentioned");
   });
 
-  it("the limit carries forward from the turn that stated it; OVER_STATED_LIMIT rows are BLOCKED with the totals", () => {
+  it("each message has the limit applied on its own turn; OVER_STATED_LIMIT rows are BLOCKED with the totals", () => {
     const withLimit: GenieMessage = { id: "p1", role: "assistant", parts: [{ type: "data-policy", data: { decision: "ACT", detail: "", provider: null, limit: 300 } }] };
     const without: GenieMessage = { id: "p2", role: "assistant", parts: [{ type: "data-policy", data: { decision: "ACT", detail: "", provider: null } }] };
-    expect(limitsByMessage([without, withLimit, without])).toEqual([null, 300, 300]);
+    // Scope (26 Dec): each turn carries the limit Genie applied on it; a turn without one has none.
+    expect(limitsByMessage([without, withLimit, without])).toEqual([null, 300, null]);
     const held = { isError: true, structuredContent: { error: { code: "OVER_STATED_LIMIT", message: "", details: { cart_total: 572, max_total: 300, cheaper: [] } } } };
     const row = traceRows({ id: "h", role: "assistant", parts: [tool("t8", "preview_order", {}, held)] })[0];
     expect(row).toMatchObject({ state: "blocked", summary: "OVER_STATED_LIMIT (₹572 > ₹300)" }); // preview_order's max_total check in lib/commerce
