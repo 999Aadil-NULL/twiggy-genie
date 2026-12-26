@@ -83,8 +83,21 @@ export function isUnavailableError(error: unknown): boolean {
 const MALFORMED_TOOL_CALL = /tool call validation failed|failed to parse tool call|tool_use_failed|not in request\.tools|invalid tool call/i;
 export function isMalformedToolCallError(error: unknown): boolean {
   const body = APICallError.isInstance(error) ? (error.responseBody ?? "") : "";
-  const message = error instanceof Error ? error.message : String(error);
-  return MALFORMED_TOOL_CALL.test(`${message} ${body}`);
+  return MALFORMED_TOOL_CALL.test(`${errorText(error)} ${body}`);
+}
+
+// Eval S23 (policy v4): Groq's stream error chunk is the parsed JSON body ({ message, type }),
+// not an Error, so String() gave "[object Object]" and the retry never ran.
+function errorText(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "object" && error !== null) {
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return String(error);
+    }
+  }
+  return String(error);
 }
 
 // Holds a stream's first chunks back until text starts (or the step ends), so an error the
