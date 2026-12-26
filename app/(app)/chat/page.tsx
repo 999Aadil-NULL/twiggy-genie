@@ -18,7 +18,6 @@ import { ActiveOrder, CartPanel, YourUsual, type Cart, type OrderRow } from "./s
 import { isQuotaMessage, latestToolCart, limitsByMessage, orderChanges, placedOrders } from "./trace-model";
 import { useGenieChat } from "./use-genie-chat";
 import { useSpeechOutput } from "./use-voice";
-import { speakableText } from "@/lib/ui/voice";
 
 const FINAL = new Set(["DELIVERED", "CANCELLED"]);
 
@@ -105,16 +104,23 @@ export default function ChatPage() {
   }, [refreshCart, refreshOrders]);
 
   const { messages, busy, error, turnMs, send, retry, loading, restored, newChat } = useGenieChat(onTurnEnd);
-  // Voice bonus: read each new reply aloud when the switch is on (its words only, never the trace).
-  // Only a turn that just finished speaks; a restored chat stays silent.
+  // Voice bonus: speak a short summary of each new reply as it streams, sentence by sentence
+  // (never the raw text, ids or the trace). Only a reply that streamed in this tab speaks; a
+  // restored chat stays silent.
   const speaker = useSpeechOutput();
-  const wasBusy = useRef(false);
+  const liveReply = useRef<string | null>(null);
   useEffect(() => {
-    const finished = wasBusy.current && !busy;
-    wasBusy.current = busy;
     const last = messages.at(-1);
-    if (finished && speaker.enabled && last?.role === "assistant") speaker.speak(speakableText(last.parts));
+    if (last?.role !== "assistant") return;
+    if (busy) liveReply.current = last.id;
+    if (speaker.enabled && liveReply.current === last.id) speaker.follow(last, !busy);
   }, [busy, messages, speaker]);
+  // Sending anything (typed, a chip, Add, Confirm) stops the old reply being read.
+  const { cancel: hush } = speaker;
+  const sendMessage = useCallback<typeof send>((...args) => {
+    hush();
+    return send(...args);
+  }, [hush, send]);
 
   const startNewChat = useCallback(async () => {
     await newChat();
@@ -171,7 +177,7 @@ export default function ChatPage() {
     else setSheetOpen(true);
   }, [desktop]);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
-  const actions = useMemo(() => ({ send, busy, refreshCart, note, openCart }), [send, busy, refreshCart, note, openCart]);
+  const actions = useMemo(() => ({ send: sendMessage, busy, refreshCart, note, openCart }), [sendMessage, busy, refreshCart, note, openCart]);
   // One copy of the panels at a time: the active order holds a live stream, and #cart-panel is an id.
   const panels = (
     <>
@@ -228,7 +234,7 @@ export default function ChatPage() {
                 // Phones: one sideways-scrolling row instead of three wrapped rows of 44 px chips.
                 <div className="no-scrollbar mb-3 flex flex-wrap gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto" aria-label="Example requests">
                   {suggestions.map((prompt) => (
-                    <button key={prompt} type="button" onClick={() => send(prompt)} className="rounded-full border border-line bg-surface px-3 py-1.5 text-sm hover:border-paprika-dark hover:text-paprika-dark max-sm:shrink-0 max-sm:whitespace-nowrap">
+                    <button key={prompt} type="button" onClick={() => sendMessage(prompt)} className="rounded-full border border-line bg-surface px-3 py-1.5 text-sm hover:border-paprika-dark hover:text-paprika-dark max-sm:shrink-0 max-sm:whitespace-nowrap">
                       {prompt}
                     </button>
                   ))}
@@ -242,7 +248,7 @@ export default function ChatPage() {
                   </button>
                 </div>
               ) : null}
-              <Composer onSend={send} disabled={busy} speaker={speaker} />
+              <Composer onSend={sendMessage} disabled={busy} speaker={speaker} />
               <p className="mt-2 text-center text-xs text-ink-muted">Every tool call is checked by the server: diet, allergens, open status, delivery area and your confirmation.</p>
             </div>
           </div>

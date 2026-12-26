@@ -12,7 +12,8 @@ import { useSpeechInput, useVoiceSupported } from "./use-voice";
 const LINE_PX = 22.5; // 15 px × 1.5
 const MAX_LINES = 6;
 
-export type SpeakerControl = { supported: boolean; enabled: boolean; setEnabled: (on: boolean) => void };
+// cancel: stop reading a reply aloud (the mic is tapped: the user wants to talk).
+export type SpeakerControl = { supported: boolean; enabled: boolean; setEnabled: (on: boolean) => void; cancel?: () => void };
 
 export function Composer({ onSend, disabled, speaker }: { onSend: (text: string) => void; disabled: boolean; speaker?: SpeakerControl }) {
   const [draft, setDraft] = useState("");
@@ -56,6 +57,7 @@ export function Composer({ onSend, disabled, speaker }: { onSend: (text: string)
   }
 
   function toggleMic() {
+    speaker?.cancel?.(); // never talk over the user
     if (voice.listening) return voice.stop();
     setNote(null);
     setDraft("");
