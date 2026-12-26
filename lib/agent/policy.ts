@@ -241,6 +241,9 @@ export function normaliseFrame(frame: IntentFrame): IntentFrame {
   const target = frame.target && parseQuery(frame.target).tokens.length > 0 ? frame.target : null;
   const normalised = { ...frame, target, target_type: target ? frame.target_type : null };
   if (normalised.kind === "edit_cart" && target && !frame.refers_to_cart) return { ...normalised, kind: "new_order" };
+  // Eval S9/S23 (policy v3): the frame model called "jain food, gluten free" chitchat while
+  // filling in diet jain and allergen gluten itself. A real constraint means food is wanted.
+  if (normalised.kind === "chitchat" && hasRealConstraint(normalised)) return { ...normalised, kind: "new_order" };
   return normalised;
 }
 

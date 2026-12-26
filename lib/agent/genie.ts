@@ -159,17 +159,32 @@ function spiceArgs(frame: IntentFrame): Record<string, number> {
   };
 }
 
+// The stated budget (per dish) and time limit as search_restaurants arguments.
+function limitArgs(frame: IntentFrame): Record<string, number> {
+  const perDishBudget = frame.max_total !== null ? Math.floor(frame.max_total / Math.max(1, frame.quantity ?? 1)) : null;
+  return {
+    ...(perDishBudget !== null && perDishBudget > 0 ? { max_price: perDishBudget } : {}),
+    ...(frame.max_eta !== null && frame.max_eta > 0 ? { max_eta_minutes: frame.max_eta } : {}),
+  };
+}
+
 // The frame's constraints as search_restaurants arguments (diet and allergens only tighten).
 function constraintArgs(frame: IntentFrame): Record<string, unknown> {
   const diet = frame.diet_override ? normaliseDiet(frame.diet_override) : null;
-  const perDishBudget = frame.max_total !== null ? Math.floor(frame.max_total / Math.max(1, frame.quantity ?? 1)) : null;
   return {
     ...(diet ? { diet } : {}),
     ...(frame.extra_allergens.length > 0 ? { extra_allergens: frame.extra_allergens } : {}),
     ...spiceArgs(frame),
-    ...(perDishBudget !== null && perDishBudget > 0 ? { max_price: perDishBudget } : {}),
-    ...(frame.max_eta !== null && frame.max_eta > 0 ? { max_eta_minutes: frame.max_eta } : {}),
+    ...limitArgs(frame),
   };
+}
+
+// "under ₹150 and within 30 min", for a refusal that names the limits it applied.
+function limitsText(frame: IntentFrame): string {
+  return [
+    frame.max_total !== null ? `under ₹${frame.max_total}` : null,
+    frame.max_eta !== null ? `within ${frame.max_eta} min` : null,
+  ].filter(Boolean).join(" and ");
 }
 
 function dishOptions(results: SearchResult[], limit = 3): string[] {
@@ -231,7 +246,9 @@ async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: nu
     ...(frame.extra_allergens.length > 0 ? { extra_allergens: frame.extra_allergens } : {}),
     ...(diet ? { diet } : {}),
   };
-  const quick = await call("search_restaurants", { limit: 3, ...extra });
+  // Eval S20 (policy v3): refusal options must also fit the stated budget and time, or the
+  // user is offered a ₹228 dish for "a dessert under 150".
+  const quick = await call("search_restaurants", { limit: 3, ...extra, ...limitArgs(frame) });
   const facts: PolicyFacts = { cartItemCount, quickOptions: quick.ok ? dishOptions(quick.data.results) : [] };
   // The search behind the facts, kept so a CHOOSE reply can show its top results as cards.
   let search: ShownSearch | null = null;
@@ -264,7 +281,8 @@ async function gatherFacts(mcp: MCPClient, frame: IntentFrame, cartItemCount: nu
       const withinInput = { query: frame.target, ...constraintArgs(frame), limit: MAX_MATCHES };
       const within = await call("search_restaurants", withinInput);
       const fitting: SearchResult[] = within.ok ? within.data.results : [];
-      const why: string | undefined = within.ok ? within.data.empty_reason?.message : undefined;
+      // No empty_reason when the words match but nothing fits the limits: say which limits.
+      const why: string | undefined = within.ok ? (within.data.empty_reason?.message ?? (fitting.length === 0 ? `No ${frame.target.toLowerCase()} on the menus here is ${limitsText(frame)}.` : undefined)) : undefined;
       facts.targetSearch = {
         exactMatch: fitting.length > 0 && !why,
         alternatives: dishOptions(fitting),
@@ -469,7 +487,8 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
         } else if (!confirmed && byRule) {
           decision = decide(byRule, { cartItemCount, quickOptions: [] });
         } else if (!confirmed) {
-          const frame = withTextConstraints(normaliseFrame(await extractFrame(policyModel, input.messages, usage)), latestText);
+          // Normalised again after the text rules: a constraint they found can make it an order.
+          const frame = normaliseFrame(withTextConstraints(normaliseFrame(await extractFrame(policyModel, input.messages, usage)), latestText));
           status(PHASE_TEXT.searching);
           const gathered = await gatherFacts(mcp, frame, cartItemCount, names);
           // The cart as it is, so "order it" / naming a cart dish again previews instead of re-adding.
