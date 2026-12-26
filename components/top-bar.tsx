@@ -1,5 +1,5 @@
 "use client";
-// UI_GUIDE.md §3: top bar (64 px) with nav, city switch and account menu.
+// Top bar (64 px) with nav, city switch and account menu.
 // §9: below 640 px the logo is the glyph only and the city switch moves into the account menu.
 import { ChevronDown, LogOut, MapPin, User } from "lucide-react";
 import Link from "next/link";

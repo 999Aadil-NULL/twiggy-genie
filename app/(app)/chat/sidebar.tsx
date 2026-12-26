@@ -1,5 +1,5 @@
 "use client";
-// UI_GUIDE.md §4.6: live cart (steppers call the cart REST routes), active order tracker
+// Live cart (steppers call the cart REST routes), active order tracker
 // (SSE) and "your usual".
 import { Minus, Plus, Repeat, ShoppingBag, ShieldX, Trash, Truck } from "lucide-react";
 import Link from "next/link";

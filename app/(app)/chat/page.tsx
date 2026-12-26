@@ -1,5 +1,5 @@
 "use client";
-// Genie chat (UI_GUIDE.md §4): chat column + live sidebar (cart, active order, your usual).
+// Genie chat: chat column + live sidebar (cart, active order, your usual).
 // Below 1024 px (§9) the sidebar is a bottom sheet behind a cart summary bar.
 import { Check, Info, SquarePen, ShieldX } from "lucide-react";
 import Link from "next/link";

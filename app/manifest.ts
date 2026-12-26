@@ -1,4 +1,4 @@
-// PWA manifest (UI_GUIDE.md §9): makes the live site installable on phones. There is no
+// PWA manifest: makes the live site installable on phones. There is no
 // service worker, so no API data is ever cached: every cart, preview and order is live.
 import type { MetadataRoute } from "next";
 

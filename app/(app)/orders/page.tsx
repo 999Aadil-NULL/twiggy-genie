@@ -1,5 +1,5 @@
 "use client";
-// UI_GUIDE.md §7: the user's orders, with filter tabs.
+// The user's orders, with filter tabs.
 import { ChevronRight, Receipt } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";

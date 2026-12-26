@@ -1,6 +1,6 @@
 "use client";
 // True while a CSS media query matches. The server (and the first client render) assume
-// desktop, which is what the CSS shows before hydration anyway (UI_GUIDE §9 breakpoints).
+// desktop, which is what the CSS shows before hydration anyway.
 import { useCallback, useSyncExternalStore } from "react";
 
 export const DESKTOP_QUERY = "(min-width: 1024px)";

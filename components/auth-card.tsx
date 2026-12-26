@@ -1,4 +1,4 @@
-// UI_GUIDE.md §8: centred card on cream, logo on top.
+// Centred card on cream, logo on top.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Logo, card } from "./ui";

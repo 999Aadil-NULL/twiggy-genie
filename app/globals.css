@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* UI_GUIDE.md §2: design tokens. Utilities: bg-cream, text-ink, border-line, bg-paprika, ... */
+/* Design tokens. Utilities: bg-cream, text-ink, border-line, bg-paprika, ... */
 @theme {
   --color-cream: #fff8f0;
   --color-surface: #ffffff;
@@ -69,7 +69,7 @@
   }
 }
 
-/* UI_GUIDE.md §9: below 1024 px (touch screens) every control is at least 44 px tall, and icon
+/* Below 1024 px (touch screens) every control is at least 44 px tall, and icon
    buttons 44 px wide. Links are not covered here (an inline link can't take a min-height);
    they get max-lg:min-h-11 where they are drawn. Desktop (>= 1024) is unchanged. */
 @media (max-width: 1023.98px) {

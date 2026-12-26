@@ -1,5 +1,5 @@
 "use client";
-// UI_GUIDE.md §9: below 1024 px the sidebar (cart, active order, your usual) becomes a bottom
+// Below 1024 px the sidebar (cart, active order, your usual) becomes a bottom
 // sheet, opened from a cart summary bar under the composer ("2 items · ₹272 ▲").
 import { ChevronUp, ShoppingBag, Truck, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";

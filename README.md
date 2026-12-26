@@ -77,7 +77,7 @@ Then try: `search_restaurants {"query":"dosa"}` → `add_to_cart {"dish_id":"D00
 | M4 MCP server | 11 tools at exactly `/mcp`, bearer auth, typed input and output schemas, both protocol eras | `app/mcp/route.ts`, `lib/mcp/tools.ts` |
 | M5 Genie | Streaming chat that uses only MCP tools; deterministic ask-vs-act policy; tool withholding; visible trace; live cart; preview card with Confirm | `lib/agent/`, `app/(app)/chat/` |
 | M6 Evals | Scripted user, scoring from the database, task success, violations, tool calls, latency, cost | `scripts/eval.ts`, `lib/eval/`, `evals/` |
-| G1 Polished UI | Landing, chat, orders, profile; desktop and mobile | `app/`, `UI_GUIDE.md` |
+| G1 Polished UI | Landing, chat, orders, profile; desktop and mobile | `app/` |
 | G2 "Your usual" | Most-ordered dish from past orders, one-tap "Order again" (all cart checks still run) | `lib/commerce/usual.ts`, `app/(app)/chat/sidebar.tsx` |
 | G3 Live tracking | Server-sent events per order; status updates without reload | `app/api/orders/[id]/stream/route.ts` |
 | Bonus: Hinglish | "kuch teekha, 300 ke andar", "moongphali nahi", "haan" read by rules (no extra LLM call); a message with nahi/mat/ruko/cancel is never a yes; replies in Hinglish | `lib/agent/signals.ts`, `lib/agent/policy.ts` |
@@ -154,8 +154,8 @@ Labelled reruns (shown in the summary, never counted): S9 and S23 pass after the
 
 ### Three things the eval caught
 
-1. **A production bug (null schema).** `preview_order` gained an optional `max_total`, typed "number or absent". gpt-oss-20b sends optional fields as `null`, and Groq validates every tool call against the published JSON Schema before Genie sees it, so it rejected the whole call: S9 and S16 failed with "no order placed". Unit tests had passed because they call the services directly. Any MCP client sending `null` would have hit it too. Fix `1b9fb22`: optional fields accept `null` as "not given"; `tests/mcp.test.ts` now asserts the published `tools/list` schema allows `null`.
-2. **S1, the wrong city.** "Something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian" (Bengaluru): the model searched `city: "Delhi"`, the server refused (`OUT_OF_DELIVERY_AREA`), and Genie told the user to change a city that was already right. Fix `c21d6f9`: each turn tells the model the user's city and never to pass `city`. FAIL → PASS (preview → yes → order).
+1. **A production bug (null schema).** `preview_order` gained an optional `max_total`, typed "number or absent". gpt-oss-20b sends optional fields as `null`, and Groq validates every tool call against the published JSON Schema before Genie sees it, so it rejected the whole call: S9 and S16 failed with "no order placed". Unit tests had passed because they call the services directly. Any MCP client sending `null` would have hit it too. Fix `6726cde`: optional fields accept `null` as "not given"; `tests/mcp.test.ts` now asserts the published `tools/list` schema allows `null`.
+2. **S1, the wrong city.** "Something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian" (Bengaluru): the model searched `city: "Delhi"`, the server refused (`OUT_OF_DELIVERY_AREA`), and Genie told the user to change a city that was already right. Fix `7cd69e5`: each turn tells the model the user's city and never to pass `city`. FAIL → PASS (preview → yes → order).
 3. **X16, an eval that passed wrongly.** "shakahari khana chahiye, moongphali nahi, 300 se kam" (a non-veg profile) scored PASS, yet Genie ordered a Chicken Kathi Roll: *shakahari* means vegetarian. The check only compared the order with the *profile* diet. The model had read the word as non-veg. Fixed in code, not in the prompt: the stricter diet wins, the stated diet is added to every search, menu and `add_to_cart` call, and `add_to_cart` accepts a tighten-only `diet`; new eval check `stated_diet`. False PASS → FAIL → PASS.
 
 ---

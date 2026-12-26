@@ -1,5 +1,5 @@
 "use client";
-// UI_GUIDE.md §4.3: dish cards and restaurant rows rendered from tool results (never from
+// Dish cards and restaurant rows rendered from tool results (never from
 // the model's text). "Add" calls the cart REST route, so the server guardrails still apply.
 import { Clock, Plus, ShieldX, Star } from "lucide-react";
 import { useState } from "react";
@@ -88,7 +88,7 @@ export function RestaurantRow({ restaurant }: { restaurant: RestaurantData }) {
       <span className="truncate text-sm text-ink-muted" title={restaurant.cuisine}>{restaurant.cuisine}</span>
       <span className="inline-flex items-center gap-0.5 text-sm"><Star aria-hidden className="size-3.5 fill-turmeric text-turmeric" /> {restaurant.rating.toFixed(1)}</span>
       <Chip tone="eta"><Clock aria-hidden className="size-3" /> {restaurant.eta_minutes} min</Chip>
-      {/* Orderability comes from is_open only; hours are informational (CLAUDE.md). */}
+      {/* Orderability comes from is_open only; hours are informational. */}
       <Chip tone={restaurant.is_open ? "veg" : "muted"}>{restaurant.is_open ? "Open" : "Closed"}</Chip>
     </div>
   );

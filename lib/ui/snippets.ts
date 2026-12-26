@@ -1,4 +1,4 @@
-// Ready-to-paste MCP connection snippets (UI_GUIDE.md §5.4, §6), shared by the landing page
+// Ready-to-paste MCP connection snippets, shared by the landing page
 // and the profile page (which fills in a freshly created token).
 export const TOKEN_PLACEHOLDER = "tg_YOUR_TOKEN";
 

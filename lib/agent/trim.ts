@@ -17,7 +17,7 @@ export function trimForModel(toolName: string, value: Record<string, unknown>): 
     };
   }
   if (toolName === "get_menu" && Array.isArray(trimmed.dishes)) {
-    // Restaurant descriptions are untrusted (CLAUDE.md): Genie's model never sees them.
+    // Restaurant descriptions are untrusted: Genie's model never sees them.
     // content_flagged stays, so the model still knows the text was suspicious.
     const { untrusted_description: _dropped, ...restaurant } = trimmed.restaurant ?? {};
     trimmed = { ...trimmed, restaurant, dishes: trimmed.dishes.slice(0, MENU_DISHES) };
