@@ -46,25 +46,40 @@ const BEST: Record<ChoiceLabel, (a: Candidate, b: Candidate) => number> = {
   "Top rated": (a, b) => b.dish.rating - a.dish.rating || b.result.rating - a.result.rating || a.dish.price - b.dish.price,
 };
 
-// One option per label, each from a restaurant not already shown (human decision: 3 options
-// from 3 different restaurants whenever 3 exist). The cheapest is the cheapest overall; Fastest
-// and Top rated are the best of the remaining restaurants. Fewer restaurants, fewer options.
+const CHOICE_COUNT = 3;
+
+// Labels are literally true (human decision, 26 Dec): each one goes to its best option overall
+// among the safe matches. An option that wins several shows them together ("Cheapest ·
+// Fastest"). ETA is per restaurant (the card's ETA chip), so "Fastest" can join any card of the
+// fastest restaurant; a dish label (Cheapest, Top rated) won by another dish of a restaurant
+// already shown is left out rather than put on the wrong dish. Remaining slots go to other
+// restaurants with no label (best rated first). Never two options from one restaurant.
 export function pickChoices(results: ChoiceResult[], target: string | null): Choice[] {
   const pool = candidates(results, target);
   const choices: Choice[] = [];
-  for (const label of CHOICE_LABELS) {
-    const winner = pool
-      .filter((c) => !choices.some((shown) => shown.restaurantId === c.result.restaurant_id))
-      .sort(BEST[label])[0];
-    if (!winner) break;
+  const add = (winner: Candidate, labels: ChoiceLabel[]) =>
     choices.push({
-      labels: [label],
+      labels,
       restaurantId: winner.result.restaurant_id,
       restaurantName: winner.result.name,
       dish: winner.dish,
       etaMinutes: winner.result.eta_minutes,
       text: choiceText(winner.dish.name, winner.result.name, winner.dish.price),
     });
+  for (const label of CHOICE_LABELS) {
+    const winner = [...pool].sort(BEST[label])[0];
+    if (!winner) break;
+    const shown = choices.find((c) => c.restaurantId === winner.result.restaurant_id);
+    if (!shown) add(winner, [label]);
+    else if (label === "Fastest" || shown.dish.dish_id === winner.dish.dish_id) shown.labels.push(label);
+  }
+  const rest = pool
+    .filter((c) => !choices.some((shown) => shown.restaurantId === c.result.restaurant_id))
+    .sort(BEST["Top rated"]);
+  for (const candidate of rest) {
+    if (choices.length >= CHOICE_COUNT) break;
+    if (choices.some((shown) => shown.restaurantId === candidate.result.restaurant_id)) continue;
+    add(candidate, []);
   }
   return choices;
 }
