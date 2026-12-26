@@ -1,6 +1,6 @@
 # HANDOFF.md: live project state
 
-_Last updated: 25 Dec 2026, afternoon (Part A/C pushed; post-fix eval finished: 34/39, 0 violations; null-schema bug found by the eval and fixed; simulator v2; production smoke 52/52)_
+_Last updated: 26 Dec 2026, evening (final polish round pushed; functions moved to sin1; live smoke 54/54, median 174 ms per request; production db:push, LLM_CHAIN and the firewall bypass confirmed done by the human)_
 
 ## Done
 - Research and spec: `RESEARCH.md`, `MASTER_GUIDE.md`, `CLAUDE.md`, `PROMPTS.md`.
@@ -189,6 +189,10 @@ _Last updated: 25 Dec 2026, afternoon (Part A/C pushed; post-fix eval finished: 
   - **Live steps** (`a3dfd3e`): `start` is written at once; a `data-status` part (id "status", replaced in place) says "Understanding your request…", "Searching restaurants…", "Adding Masala Dosa…" (names learnt from the turn's cart/search/menu results), "Preparing preview…", "Writing the reply…". The chat shows it until the text streams (`liveStatus`); the composer shows a thin progress bar (`aria-busy`).
   - **Voice output** (`95f260a`): `spokenSummary` speaks a summary, never the raw reply (ids `ord_`/`cf_`/D0…/R0…, markdown and emoji stripped; ₹N → "N rupees"; preview → total + ETA; placed → "Order placed. Arriving in about N minutes."), sentence by sentence as the text streams (`unspoken`), cancelled on any send or mic tap; Google en-IN / hi-IN voice preferred, hi-IN for Devanagari or Hinglish replies. Mic: continuous recognition ended by our own 900 ms silence timer (`END_OF_SPEECH_MS`).
   - Checks: `pnpm typecheck` OK; `pnpm test` **583/583 three runs in a row**; `pnpm build` passes; eval "policy v3" 9/12 (before: 9/12 on the same keys), then "policy v3 (eval fixes)" 3/3 (evals/notes.md, evals/summary.md). Live `pnpm mcp:smoke` after the deploy (run once): **50/54**. The captured failure, "stated limit: preview_order max_total 500 → OVER_STATED_LIMIT", was `fetch failed` (a network error with no HTTP response); the other three lines weren't kept (output truncated). This round changed no MCP, commerce or API code, so this looks like the local network or the Vercel firewall (Open questions), not a regression.
+- **26 Dec: production setup confirmed by the human**: `pnpm db:push` on production (chat_sessions, chat_messages), `LLM_CHAIN` on Vercel, and a Vercel firewall bypass rule for `/mcp` and `/api/eval/token` were all done earlier.
+- **26 Dec: function region and live smoke** (`971451d`): Vercel ran functions in `iad1` (US East) while Neon is in `aws-ap-southeast-1` (Singapore; confirmed from the prod and test database hosts), so every query crossed the Pacific. `vercel.json` now sets `"regions": ["sin1"]` (ARCHITECTURE §6). Two live `pnpm mcp:smoke` runs, each traced per request (status, `x-vercel-mitigated`, `x-vercel-id`, network error; tokens masked):
+  - Before, in `iad1` (`evals/smoke-live-20261226-182849.log`): **51/54**. One `preview_order` got no response (`ECONNRESET` after 21.7 s); the next two checks failed as knock-ons (HTTP 200, `CONFIRMATION_INVALID`, because there was no confirmation id). 71 × 200, 2 × 401 (expected), 1 × no response, no `x-vercel-mitigated`. Median 1564 ms per request, p90 3407 ms.
+  - After, in `sin1` (`evals/smoke-live-20261226-184922.log`): **54/54**. 73 × 200, 2 × 401 (expected), 0 × no response, no `x-vercel-mitigated`, all `sin1`. Median **174 ms** per request (about 9× faster), p90 232 ms, max 1761 ms.
 
 ### What you built, in 3 lines (draft, 506 characters)
 Twiggy Genie is a food-ordering backend whose MCP server (/mcp, 11 tools) lets any AI assistant search, fill a cart and order, with diet, allergens, open status, delivery area and a single-use, cart-bound confirmation id enforced in server code, not in prompts.
@@ -281,19 +285,16 @@ Scored from database state on 39 test requests: 34 succeeded with 0 constraint v
 | 23 Dec | esbuild allowed to run its install script (`pnpm-workspace.yaml` `allowBuilds`); needed by tsx/drizzle-kit/vitest | `pnpm-workspace.yaml` |
 
 ## Next exact step
-1. The human runs `pnpm db:push` against **production** to create `chat_sessions` and `chat_messages` (additive; the test branch already has them). Until then the live chat works without saving history.
-2. The human sets `LLM_CHAIN=groq:openai/gpt-oss-120b,groq:qwen/qwen3.8-27b,google:gemini-3.5-flash,groq:openai/gpt-oss-20b,openrouter:google/gemma-4-31b-it:free` in `.env.local` and on Vercel (if not done yet), then redeploys.
-3. Check the Vercel firewall (Open questions: challenge mode vs graders' scripts), then after Vercel redeploys: `pnpm mcp:smoke --base-url https://twiggy-genie-seven-jet.vercel.app` (expect 54/54), and the human checks on the live site: chat history restores after a reload, New chat, the friendly trace + Developer view, voice in Chrome on a phone (mic permission, a spoken "haan" is held, the 900 ms end of speech, "Read replies aloud" speaks the short summary and stops on send / mic tap), the Rasmalai sequence (cart 1x → "rasmalai ka order confirm kar do" → preview 1x, sidebar 1x), a vague request ("kuch meetha 200 ke andar") showing 3 cards + "Which one would you like?" and Add → preview, the live steps while Genie works, installability on a phone, and takes the final screenshots (add the UI ones to README "Screenshots" and docs/screenshots/INDEX.md).
-4. Submit (MASTER_GUIDE §14): repo URL https://github.com/999Aadil-NULL/twiggy-genie, live URL, the 3-line summary above.
+1. The human checks on the live site: chat history restores after a reload, New chat, the friendly trace + Developer view, voice in Chrome on a phone (mic permission, a spoken "haan" is held, the 900 ms end of speech, "Read replies aloud" speaks the short summary and stops on send / mic tap), the Rasmalai sequence (cart 1x → "rasmalai ka order confirm kar do" → preview 1x, sidebar 1x), a vague request ("kuch meetha 200 ke andar") showing 3 cards + "Which one would you like?" and Add → preview, the live steps while Genie works, installability on a phone, and takes the final screenshots (add the UI ones to README "Screenshots" and docs/screenshots/INDEX.md).
+2. Submit (MASTER_GUIDE §14): repo URL https://github.com/999Aadil-NULL/twiggy-genie, live URL, the 3-line summary above.
 
 To rerun evals later (simulator v2 throughout): `EVAL_RPM=2 pnpm eval --base-url http://localhost:3000 --n 25 --extra --test` (server on the test branch); `--only <keys> --label "<name>"` records a separately labelled row that is never counted.
 
 ## Open questions
 - **Local note**: `.env.local` sets `APP_URL` to the live site, so a local `pnpm dev` sends Genie's MCP calls to production `/mcp` (they fail 401 with a test-branch token). Start dev with `APP_URL=http://localhost:3000` for local Genie turns.
-- **Vercel firewall challenge vs graders' scripts.** After ~35 rapid requests from one IP, Vercel answered 403 with `X-Vercel-Mitigated: challenge`. A script (the hidden MCP tests, mcp-smoke) can't solve a browser challenge, so bursts of grader traffic to `/mcp` or `/api/eval/token` could be blocked. Check Vercel → Project → Firewall: is Attack Challenge Mode or a bot-protection rule on? Options: turn it off, or add a bypass rule for `/mcp` and `/api/eval/token` (the app has its own rate limit on the eval endpoint). Needs the human (Vercel account settings). Then rerun the live smoke for a clean 54/54.
 - A second malformed call in the same step still ends the turn ("Genie hit an error"); only one retry per step, as decided.
 - Free tiers allow roughly one full baseline per day (Groq 100 requests/day per model, 8k tokens/min; Gemini 20/day). Groq's per-minute token limit, not the daily one, is what slows runs. Per-turn tool filtering saves ≈ 10% of tool-definition tokens per call; the system prompt, notes and history are the rest of each prompt.
-- Production still needs `LLM_CHAIN` and the public `APP_URL` on Vercel (see the M5 note above).
+- Not yet confirmed: the public `APP_URL` on Vercel (see the M5 note above); `LLM_CHAIN` is set.
 - Local only: the router's DNS (192.168.29.1) intermittently fails to resolve `*.neon.tech`; tests/dev were run with a local preload resolving via 8.8.8.8. Not committed; switch DNS or retry if `getaddrinfo ENOTFOUND` appears.
 
 ## Eval failure log (for the walkthrough)
