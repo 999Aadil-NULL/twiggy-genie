@@ -1,6 +1,6 @@
 # HANDOFF.md: live project state
 
-_Last updated: 26 Dec 2026, evening (final polish round pushed; functions moved to sin1; live smoke 54/54, median 174 ms per request; production db:push, LLM_CHAIN, APP_URL and the firewall bypass confirmed done by the human)_
+_Last updated: 26 Dec 2026, night (limits from names fixed and live-checked; policy v4 tried, evaluated (11/15 → 10/15) and reverted to opt-in choice; malformed-call retry fixed; live smoke 54/54 in sin1)_
 
 ## Done
 - Research and spec: `RESEARCH.md`, `MASTER_GUIDE.md`, `CLAUDE.md`, `PROMPTS.md`.
@@ -199,6 +199,11 @@ _Last updated: 26 Dec 2026, evening (final polish round pushed; functions moved 
   - Wording: a typed limit is "the ₹X limit you mentioned" (system prompt, a per-turn note, the refusal fallback, preview chip, trace); "budget" only for the profile budget.
   - Dish + restaurant ("<dish> <restaurant> se"): the restaurant is read from the text (`withNamedRestaurant`) and the dish searched there (query + restaurant_name), so Genie adds and previews; a restaurant in another city is NOT_FOUND; guessed dish words the restaurant doesn't sell fall back to a restaurant request.
   - Tests: `tests/genie-limits.test.ts` (19: cues, names, frame check, scope, the live sequence and the four examples); 5 older assertions updated to the new rules/wording.
+- **26 Dec: choice before ordering, opt-in** (policy v4 tried, then reverted to opt-in by the human):
+  - Labelled options (`lib/agent/choices.ts`): up to 3 safe options from different restaurants: Cheapest (overall), then Fastest and Top rated among the restaurants not yet shown; follow-up searches (`max_price` / `min_rating`) find variants beyond search's 3 dishes per restaurant, so the labels are true. Cards show the label (`result-cards.tsx`), chips carry the option texts.
+  - When: constraint-only / kind-of-food requests (as before), or a message asking for options ("options", "choices", "show me", "what do you have", "kya kya hai", "kaunse", "menu"; `asksForOptions`). A named dish acts directly again. Always direct: a named restaurant, "just order" / "you pick" / "any" / "koi bhi" / "jaldi se order kar do" (`leavesChoiceToGenie`), a picked option (by label, position, restaurant, chip or dish; `pickedOption`), "one more X", "order again" (re-adds the latest order's items with their quantities, no frame call; `LatestOrder.items` now carry `dish_id`). A choice with one safe option acts and says it is the only one.
+  - Policy v4 eval (labelled "policy v4", not counted; evals/notes.md): 11/15 → 10/15, +15% LLM calls; its three bugs are fixed (see the failure log) and the default reverted to opt-in. The opt-in version has not been evaluated (quota exhausted; no live LLM calls by decision).
+  - Tests: `tests/genie-choice.test.ts` (opt-in rules, labels, picking, order again, one more, the S5/S8 sequence), `tests/model.test.ts` (plain-object malformed errors, fail without the fix).
 
 ### What you built, in 3 lines (draft, 506 characters)
 Twiggy Genie is a food-ordering backend whose MCP server (/mcp, 11 tools) lets any AI assistant search, fill a cart and order, with diet, allergens, open status, delivery area and a single-use, cart-bound confirmation id enforced in server code, not in prompts.
@@ -287,13 +292,16 @@ Scored from database state on 39 test requests: 34 succeeded with 0 constraint v
 | 26 Dec | **Human:** voice reads a spoken summary, never the raw reply; end of speech after 900 ms of silence (own timer, continuous recognition) | `lib/ui/voice.ts`, `app/(app)/chat/use-voice.ts` |
 | 26 Dec | **Human:** Vercel functions run in `sin1` (`vercel.json` `regions`), next to Neon in `aws-ap-southeast-1` (confirmed from the database hosts, prod and test); before, they ran in `iad1` | `vercel.json`, ARCHITECTURE §6 |
 | 26 Dec | **Human:** a number is a limit only with a price/time cue; numbers in restaurant/dish names never are; the frame's number needs the same cue; a limit applies to its request and edits of that cart only; a typed limit is "the ₹X limit you mentioned", never "budget" | `lib/agent/signals.ts`, `lib/agent/policy.ts`, `lib/agent/genie.ts` |
+| 26 Dec | **Human:** choice before ordering is opt-in: a named dish acts directly; CHOOSE (labelled Cheapest / Fastest / Top rated, one per restaurant) for constraint-only requests or when the message asks for options; named restaurant / "just order" / "koi bhi" stay direct. Policy v4 (choice for every named dish) reverted: 11/15 → 10/15 and +15% LLM calls; revalidate when quota allows | `lib/agent/policy.ts`, `lib/agent/choices.ts`, evals/notes.md |
+| 26 Dec | "Fastest" and "Top rated" are the best among restaurants not already shown (3 different restaurants whenever 3 exist), so they can be second-best overall | `lib/agent/choices.ts` |
 | 23 Dec | Conflict errors (closed, diet, allergen, mismatch) use HTTP 409 | `lib/commerce/cart.ts` |
 | 23 Dec | `typecheck` = `next typegen && tsc --noEmit` (route types such as `LayoutProps` are generated) | `package.json` |
 | 23 Dec | esbuild allowed to run its install script (`pnpm-workspace.yaml` `allowBuilds`); needed by tsx/drizzle-kit/vitest | `pnpm-workspace.yaml` |
 
 ## Next exact step
 1. The human checks on the live site: chat history restores after a reload, New chat, the friendly trace + Developer view, voice in Chrome on a phone (mic permission, a spoken "haan" is held, the 900 ms end of speech, "Read replies aloud" speaks the short summary and stops on send / mic tap), the Rasmalai sequence (cart 1x → "rasmalai ka order confirm kar do" → preview 1x, sidebar 1x), a vague request ("kuch meetha 200 ke andar") showing 3 cards + "Which one would you like?" and Add → preview, the live steps while Genie works, installability on a phone, and takes the final screenshots (add the UI ones to README "Screenshots" and docs/screenshots/INDEX.md).
-2. Submit (MASTER_GUIDE §14): repo URL https://github.com/999Aadil-NULL/twiggy-genie, live URL, the 3-line summary above.
+2. When the free quota allows: rerun the policy v4 failures on the opt-in code as a labelled row (`--only S5#1,S8#1,S15#1,S20#1,S23#1 --label "opt-in choice"`), and record it in evals/notes.md.
+3. Submit (MASTER_GUIDE §14): repo URL https://github.com/999Aadil-NULL/twiggy-genie, live URL, the 3-line summary above.
 
 To rerun evals later (simulator v2 throughout): `EVAL_RPM=2 pnpm eval --base-url http://localhost:3000 --n 25 --extra --test` (server on the test branch); `--only <keys> --label "<name>"` records a separately labelled row that is never counted.
 
@@ -310,6 +318,7 @@ To rerun evals later (simulator v2 throughout): `EVAL_RPM=2 pnpm eval --base-url
 
 | Date | Intent | Failure | Root cause | Fix | Before → after |
 |---|---|---|---|---|---|
+| 26 Dec | Policy v4 rerun of the 15 sample ordering intents: S5, S8, S15, S20, S23 | No order (S8, S15, S20, S23); S5 never reached the ₹2,000 check | All on the turn after a pick. S8: the option text "(₹184)" read as a limit → OVER_STATED_LIMIT for two. S5: the pick dropped the quantity (10 → 1). S15/S20/S23: gpt-oss-20b called `preview_order<|channel|>commentary`; Groq's stream error chunk is a plain object, so `isMalformedToolCallError` missed it and the retry never ran | Shown option texts blanked before numbers are read; a pick keeps the quantity; plain-object errors recognised. Policy v4 reverted to opt-in choice (human decision: −1 intent, +15% LLM calls) | 11/15 → v4 10/15 (labelled, not counted); fixes unit/DB-tested, not yet rerun (quota) |
 | 26 Dec | Live chat: "fruit custard desi Cafe 55 se" (Bengaluru, profile budget ₹3,000) | Refused: "₹100 is above your ₹55 budget" | The frame model read the restaurant name's number as `max_total` 55 (every dataset restaurant name ends in a number; "X se" = "from X"), the frame's value beat the text, and the reply called a typed limit "budget" | Names with digits stripped before reading numbers; a limit needs a price/time cue and the frame's number is kept only if the text cues it; limit scope (its request + edits of that cart); "the ₹X limit you mentioned"; dish + named restaurant searched at that restaurant | Refusal → no limit, Fruit Custard at Desi Cafe 55 added and previewed (`tests/genie-limits.test.ts`) |
 | 26 Dec | S9, S23 "jain food, gluten free" (policy v3) | No order: Genie listed options | The frame model returned `kind: "chitchat"` with diet jain + gluten filled in, so no constraint search ran | `45bd814`: a chitchat frame with a real constraint is an order | v3 FAIL → "policy v3 (eval fixes)" PASS (CHOOSE → pick → preview → yes) |
 | 26 Dec | S20 "a dessert under 150" (Mumbai, policy v3) | `max_total`: ₹228 order | No dessert under ₹150, so REFUSE (right), but its fallback options ignored the budget; the simulator picked ₹228 | `45bd814`: the quick options apply the stated price/time limits | v3 FAIL → fixes PASS (Pani Puri ₹136) |
