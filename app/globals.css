@@ -136,6 +136,20 @@
   }
 }
 
+/* The composer's progress state while Genie works: a thin bar sliding along its top edge. */
+@keyframes genie-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+.composer-progress {
+  animation: genie-progress 1.4s infinite ease-in-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

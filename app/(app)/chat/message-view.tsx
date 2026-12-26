@@ -10,7 +10,7 @@ import { useChatActions } from "./chat-actions";
 import { PreviewCard, type Preview } from "./preview-card";
 import { MenuResults, SearchResults } from "./result-cards";
 import { ToolTrace } from "./tool-trace";
-import { isOkResult, policyOf, providersOf, retriesOf, structuredOf, textOf, traceRows, type ToolPart } from "./trace-model";
+import { isOkResult, liveStatus, policyOf, providersOf, retriesOf, structuredOf, textOf, traceRows, type ToolPart } from "./trace-model";
 
 const OPTION_DECISIONS = new Set(["ASK", "NOT_FOUND", "REFUSE", "CHOOSE"]);
 // After Add on a CHOOSE card, Genie goes on to the preview of what was just added.
@@ -60,6 +60,16 @@ export function TypingDots() {
   );
 }
 
+// What Genie is doing right now ("Adding Masala Dosa…"), while the reply is not yet written.
+export function LiveStatus({ text }: { text: string }) {
+  return (
+    <p role="status" className="flex items-center gap-2 text-sm text-ink-muted">
+      <TypingDots />
+      <span>{text}</span>
+    </p>
+  );
+}
+
 type Props = {
   message: GenieMessage;
   latest: boolean; // the last assistant message
@@ -90,6 +100,7 @@ export function MessageView({ message, latest, streaming, turnMs, placedOrders, 
   const text = shown?.toolName === "preview_order" ? previewLead(fullText) : fullText;
   const data = shown ? structuredOf(shown) : null;
   const options = latest && !busy && policy && OPTION_DECISIONS.has(policy.decision) ? (policy.options ?? []) : [];
+  const status = streaming ? liveStatus(message) : null;
   const onAdded = latest && policy?.decision === "CHOOSE" ? () => send(PREVIEW_REQUEST) : undefined;
 
   return (
@@ -97,7 +108,8 @@ export function MessageView({ message, latest, streaming, turnMs, placedOrders, 
       {/* Phones: no avatar, so the reply and the preview card use the full width. */}
       <span className="flex shrink-0 self-start max-sm:hidden"><GenieGlyph size="sm" /></span>
       <div className="min-w-0 flex-1 rounded-[16px] rounded-tl-[6px] border border-line bg-surface px-4 py-3 shadow-soft">
-        {text ? <Markdown text={text} /> : streaming ? <TypingDots /> : null}
+        {text ? <Markdown text={text} /> : streaming && !status ? <TypingDots /> : null}
+        {status ? <LiveStatus text={status} /> : null}
         {shown?.toolName === "search_restaurants" ? <SearchResults data={data} onAdded={onAdded} /> : null}
         {shown?.toolName === "get_menu" ? <MenuResults data={data} /> : null}
         {shown?.toolName === "preview_order" ? <PreviewFor preview={data as Preview} active={latest && !busy} placedOrders={placedOrders} limit={limit} restoredPreviews={restoredPreviews} /> : null}

@@ -70,8 +70,15 @@ export function Composer({ onSend, disabled, speaker }: { onSend: (text: string)
           event.preventDefault();
           submit();
         }}
-        className="flex items-end gap-2 rounded-[16px] border border-line bg-surface p-2 shadow-soft focus-within:border-paprika"
+        aria-busy={disabled}
+        className="relative flex items-end gap-2 overflow-hidden rounded-[16px] border border-line bg-surface p-2 shadow-soft focus-within:border-paprika"
       >
+        {disabled ? (
+          // Progress state while Genie works: subtle, and the draft can still be typed.
+          <span data-testid="composer-progress" aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-0.5 overflow-hidden">
+            <span className="composer-progress block h-full w-2/5 rounded-full bg-paprika/70" />
+          </span>
+        ) : null}
         <label htmlFor="composer" className="sr-only">Message Genie</label>
         <textarea
           id="composer"
