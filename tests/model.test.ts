@@ -149,6 +149,10 @@ describe("malformed tool calls", () => {
   it("recognises the provider errors seen in the eval", () => {
     expect(isMalformedToolCallError(malformed(PARSE_FAIL))).toBe(true);
     expect(isMalformedToolCallError(malformed(CHANNEL_LEAK))).toBe(true);
+    // Eval S23: Groq's stream error chunk is a plain object, not an Error.
+    expect(isMalformedToolCallError({ message: `Tool call validation failed: ${CHANNEL_LEAK}`, type: "invalid_request_error" })).toBe(true);
+    expect(isMalformedToolCallError({ error: { message: CHANNEL_LEAK } })).toBe(true);
+    expect(isMalformedToolCallError({ message: "Rate limit reached" })).toBe(false);
     expect(isMalformedToolCallError(apiError(400))).toBe(false);
     expect(isMalformedToolCallError(apiError(429))).toBe(false);
   });
@@ -174,6 +178,22 @@ describe("malformed tool calls", () => {
     const rejected: string[] = [];
     const model = createFallbackModel(chain, {
       createModel: streamingModels({ google: [[{ type: "stream-start" }, { type: "error", error: malformed(CHANNEL_LEAK) }]], groq: [], openrouter: [] }, calls),
+      sleep: noSleep,
+      onRejected: (label) => rejected.push(label),
+    });
+    const { stream } = await model.doStream({} as never);
+    const chunks = await readAll(stream);
+    expect(chunks.map((c) => c.type)).toEqual(["text-delta", "finish"]);
+    expect(chunks[0].delta).toBe("from groq:q-model");
+    expect(calls).toEqual(["google:g-model", "groq:q-model"]);
+    expect(rejected).toEqual(["google:g-model"]);
+  });
+
+  it("a plain-object error chunk (Groq's shape) before any text is retried too", async () => {
+    const calls: string[] = [];
+    const rejected: string[] = [];
+    const model = createFallbackModel(chain, {
+      createModel: streamingModels({ google: [[{ type: "stream-start" }, { type: "error", error: { message: `Tool call validation failed: ${CHANNEL_LEAK}`, type: "invalid_request_error" } }]], groq: [], openrouter: [] }, calls),
       sleep: noSleep,
       onRejected: (label) => rejected.push(label),
     });
