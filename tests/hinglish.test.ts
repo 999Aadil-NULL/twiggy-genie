@@ -72,7 +72,7 @@ describe("Hinglish budget and time", () => {
     expect(textLimits("jaldi, 20 min mein").maxEta).toBe(20); // a stated number wins
   });
   it("no budget or time words → none", () => {
-    expect(textLimits("paneer biryani")).toEqual({ spice: {}, maxTotal: null, maxEta: null });
+    expect(textLimits("paneer biryani")).toMatchObject({ spice: {}, maxTotal: null, maxEta: null, moneyCues: [], etaCues: [] });
   });
 });
 
@@ -113,10 +113,14 @@ describe("Hinglish diet and allergens", () => {
 });
 
 describe("Hinglish constraints reach the policy", () => {
-  it("text fills budget, time and spice the frame missed; the frame's own values win", () => {
+  it("text fills budget, time and spice the frame missed; the frame's number counts only if the text cues it", () => {
     const frame = withTextConstraints(blank(), "kuch teekha shakahari, 300 ke andar, 40 min mein");
     expect(frame).toMatchObject({ max_total: 300, max_eta: 40, diet_override: "veg", spice: { min: 3 } });
-    expect(withTextConstraints(blank({ max_total: 250 }), "300 ke andar").max_total).toBe(250);
+    // Live bug guardrail: a frame number the user never typed with a price cue is dropped.
+    expect(withTextConstraints(blank({ max_total: 250 }), "300 ke andar").max_total).toBe(300);
+    expect(withTextConstraints(blank({ max_total: 250 }), "250 ke andar ya 300 tak").max_total).toBe(250);
+    expect(withTextConstraints(blank({ max_total: 55, max_eta: 20 }), "paneer tikka").max_total).toBeNull();
+    expect(withTextConstraints(blank({ max_eta: 20 }), "paneer tikka").max_eta).toBeNull();
   });
   it("the stricter diet wins: a frame that reads shakahari as non-veg can't loosen it (eval X16)", () => {
     expect(withTextConstraints(blank({ diet_override: "nonveg" }), "shakahari khana, moongphali nahi").diet_override).toBe("veg");

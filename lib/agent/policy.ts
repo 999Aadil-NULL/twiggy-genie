@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { matchedTokenCount, parseQuery } from "../commerce/query";
 import { normaliseDiet, strictestDiet } from "../commerce/diet";
-import { textConstraints, textCuisine, textLimits, type SpiceRange } from "./signals";
+import { acceptedLimit, namesIn, textConstraints, textCuisine, textLimits, withoutNames, type SpiceRange } from "./signals";
 
 // ---- Step A: intent frame (filled by one small structured LLM call) ----
 
@@ -22,7 +22,10 @@ export const intentFrameSchema = z.object({
 });
 // spice is not asked of the LLM (one schema field less per call): it comes from the user's
 // words only ("teekha", "kam teekha", "spicy"), see withTextConstraints.
-export type IntentFrame = z.infer<typeof intentFrameSchema> & { spice?: SpiceRange };
+// restaurant: a known restaurant named in the text next to a dish ("fruit custard Desi Cafe 55
+// se"), read by code (withNamedRestaurant). guessedDish: the dish words were taken from the
+// text, not the frame, so they are used only if that restaurant sells such a dish.
+export type IntentFrame = z.infer<typeof intentFrameSchema> & { spice?: SpiceRange; restaurant?: string; guessedDish?: boolean };
 
 // Quota thrift: short, unambiguous track/cancel requests are recognised by rules, so they
 // cost no LLM call. Anything else (or anything negated) still goes to the LLM frame.
@@ -124,9 +127,13 @@ function stricterDiet(frameDiet: string | null, typed: ReturnType<typeof normali
   return fromFrame ? strictestDiet(fromFrame, typed) : typed;
 }
 
-export function withTextConstraints(frame: IntentFrame, text: string): IntentFrame {
+// Names that contain numbers ("Desi Cafe 55"), so their digits are never read as limits.
+export type NumberedNames = { restaurants: string[]; dishes: string[] };
+const NO_NAMES: NumberedNames = { restaurants: [], dishes: [] };
+
+export function withTextConstraints(frame: IntentFrame, text: string, names: NumberedNames = NO_NAMES): IntentFrame {
   const found = textConstraints(text);
-  const limits = textLimits(text);
+  const limits = textLimits(text, [...names.restaurants, ...names.dishes]);
   const hasSpice = limits.spice.min !== undefined || limits.spice.max !== undefined;
   // "kuch meetha" names a cuisine even when the frame found no target.
   const cuisine = frame.target === null ? textCuisine(text) : null;
@@ -135,10 +142,57 @@ export function withTextConstraints(frame: IntentFrame, text: string): IntentFra
     ...(cuisine ? { target: cuisine, target_type: "cuisine" as const } : {}),
     diet_override: stricterDiet(frame.diet_override, found.diet),
     extra_allergens: [...new Set([...frame.extra_allergens, ...found.allergens])],
-    max_total: frame.max_total ?? limits.maxTotal,
-    max_eta: frame.max_eta ?? limits.maxEta,
+    // Guardrail on the frame (live bug: "Desi Cafe 55 se" became a ₹55 limit): a limit needs a
+    // price/time cue in the user's own words; the frame's number is kept only if it is one of them.
+    max_total: acceptedLimit(frame.max_total, limits.moneyCues),
+    max_eta: acceptedLimit(frame.max_eta, limits.etaCues) ?? limits.maxEta,
     ...(hasSpice ? { spice: limits.spice } : {}),
   };
+}
+
+// Words around a dish and a restaurant name that are neither ("X se", "from X", "add kar do").
+const LINK_WORDS = new Set([
+  "se", "from", "at", "of", "in", "add", "kar", "karo", "kardo", "do", "de", "dedo", "dena", "dijiye", "mangwa", "mangao",
+  "bhej", "bhejo", "one", "ek", "to", "cart", "my", "is", "hai", "ka", "ki", "ke", "wala", "can", "you", "would", "like",
+]);
+
+// "fruit custard desi Cafe 55 se": a dish AND a known restaurant. The restaurant is read from
+// the text (the frame model may miss it or fold it into the dish), so the search runs at that
+// restaurant instead of city-wide. A target that is only the restaurant stays a restaurant.
+export function withNamedRestaurant(frame: IntentFrame, text: string, restaurantNames: string[]): IntentFrame {
+  const [name] = namesIn(text, restaurantNames);
+  if (!name) return frame;
+  const fromFrame = frame.target ? withoutNames(frame.target, [name]) : "";
+  if (frame.target && dishWords(fromFrame).length > 0) {
+    return { ...frame, target: dishWords(fromFrame).join(" "), target_type: "dish", restaurant: name };
+  }
+  // The frame named only the restaurant (or nothing): the other words of the message may be a dish.
+  const fromText = dishWords(withoutNames(text, [name]));
+  if (fromText.length > 0) return { ...frame, target: fromText.join(" "), target_type: "dish", restaurant: name, guessedDish: true };
+  return { ...frame, target: name, target_type: "restaurant" };
+}
+
+function dishWords(text: string): string[] {
+  return text.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word && !LINK_WORDS.has(word) && parseQuery(word).tokens.length > 0 && !/^\d+$/.test(word));
+}
+
+// ---- Limit scope (human decision, 26 Dec) ----
+
+// The previous assistant turn's policy: its decision, the options it offered and its limit.
+export type PreviousPolicy = { decision: string; options: string[]; limit: number | null };
+
+// A stated limit applies to the request it was said in and to edits of that cart ("make it
+// two", "preview it", picking one of the options offered for it). A new request (another dish
+// or restaurant) starts without one unless restated. New chat has no previous turn at all.
+export function carriesLimit(frame: IntentFrame, previous: PreviousPolicy | null): boolean {
+  if (!previous || previous.limit === null) return false;
+  if (frame.kind === "edit_cart" || frame.refers_to_cart) return true;
+  return frame.kind === "new_order" && frame.target !== null && hasExactMatch(frame.target, previous.options);
+}
+
+export function withScopedLimit(frame: IntentFrame, previous: PreviousPolicy | null): IntentFrame {
+  if (frame.max_total !== null || !carriesLimit(frame, previous)) return frame;
+  return { ...frame, max_total: previous!.limit };
 }
 
 export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
@@ -153,10 +207,11 @@ export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
   if (frame.kind !== "new_order") return { action: "ACT", kind: frame.kind };
 
   // A named restaurant that doesn't exist in the city: say so, never substitute (§12.8).
-  if (frame.target_type === "restaurant" && frame.target && facts.restaurant && !facts.restaurant.found) {
+  const restaurantName = frame.restaurant ?? (frame.target_type === "restaurant" ? frame.target : null);
+  if (restaurantName && facts.restaurant && !facts.restaurant.found) {
     return {
       action: "NOT_FOUND",
-      name: frame.target,
+      name: restaurantName,
       closestNames: facts.restaurant.closestNames,
       options: facts.quickOptions,
     };

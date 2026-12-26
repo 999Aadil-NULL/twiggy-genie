@@ -41,7 +41,7 @@ type Props = {
   preview: Preview;
   active: boolean; // the latest preview, and Genie is not busy
   placedOrderId: string | null;
-  limit: number | null; // the whole-order max the user stated in this conversation, if any
+  limit: number | null; // the whole-order max the user stated for this request, if any
   // From a saved chat (never confirmable from here): the server says expired, or still open.
   restored?: "expired" | "open" | null;
 };
@@ -114,7 +114,7 @@ export function PreviewCard({ preview, active, placedOrderId, limit, restored = 
         </div>
         {preview.warnings.length > 0 || overLimit ? (
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {overLimit ? <Chip tone="warn"><TriangleExclamationPoint aria-hidden className="size-3" /> Over your {inr(limit!)} limit</Chip> : null}
+            {overLimit ? <Chip tone="warn"><TriangleExclamationPoint aria-hidden className="size-3" /> Over the {inr(limit!)} limit you mentioned</Chip> : null}
             {preview.warnings.map((w) => (
               <Chip key={w} tone="warn"><TriangleExclamationPoint aria-hidden className="size-3" /> {warningText(w, profile.default_budget)}</Chip>
             ))}

@@ -28,3 +28,18 @@ Taken locally (`pnpm dev` on the Neon test branch) in headless Chrome at 1440 ×
 | `ui-order-detail.png` | Order detail: live stepper with timestamps, simulated ETA, items, address. |
 | `ui-profile.png` | Profile form (diet segmented control, allergen chips incl. an unverifiable one) and MCP access (token, snippets, token list). |
 | `ui-login.png`, `ui-signup.png` | Auth pages. |
+
+## Live site screenshots, batch 1 (26 Dec 2026, taken by the human on https://twiggy-genie-seven-jet.vercel.app)
+
+| File | Shows |
+|---|---|
+| `live-landing.png` | Landing hero **with the address bar** (proof it is the live site): plain headline, chat mock with friendly steps and "Blocked: contains peanut". |
+| `live-landing-how-and-safety.png` | "How it works" (3 steps) and "Why it's safe" (4 guardrail tiles with "How:" lines). |
+| `live-landing-results.png` | Results: 87% (34/39), 0 constraint violations, p50 2.5 s; developer section start. |
+| `live-landing-developers.png` | For developers: three pieces, MCP URL, eval-token curl, client snippets. |
+| `live-signup.png` | Signup with show-password toggle, city, 4 diets, allergen chips. |
+| `live-login.png` | Login with show-password toggle. |
+| `live-chat-empty-voice.png` | Empty chat while dictating ("Kuchh Meetha 200 ke andar", mic recording, stop button), time-of-day chips, constraint bar ("Budget per order", "Spent today"), sidebar with Your usual. |
+
+Still to take (batch 2, after the open issue is fixed): `live-choice.png`, `live-blocked.png`, `live-developer-view.png`, `live-preview.png`, `live-injection.png`, `live-tracking.png`, `mobile-chat.png`, `mobile-voice.png`.
+Note for Claude Code: add these to README "Screenshots" only once batch 2 exists; don't edit the images.
