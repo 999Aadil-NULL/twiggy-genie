@@ -7,6 +7,8 @@
 const FILLER_WORDS = new Set([
   "something", "nice", "good", "food", "please", "order", "get", "me", "a", "an", "the", "some", "i", "want",
   "for", "lunch", "dinner", "breakfast", "meal",
+  // "koi bhi paneer dish": "dish" / "item" name no dish (policy v4 test).
+  "dish", "dishes", "item", "items",
   "veg", "vegetarian", "jain", "nonveg", "non",
   // Hinglish filler: "kuch", "mujhe ... chahiye", "khana" (food), "wala/wali" (the one with).
   "kuch", "mujhe", "chahiye", "khana", "wala", "wali", "shakahari",

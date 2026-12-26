@@ -106,6 +106,8 @@ export function SearchResults({ data, onAdded }: { data: any; onAdded?: () => vo
         const restaurant: RestaurantData = { id: r.restaurant_id, name: r.name, cuisine: r.cuisine, rating: r.rating, is_open: r.is_open, eta_minutes: r.eta_minutes };
         return (
           <div key={r.restaurant_id} className="flex flex-col gap-2">
+            {/* Policy v4: a CHOOSE option says why it is offered ("Cheapest", "Fastest · Top rated"). */}
+            {r.choice_label ? <Chip tone="info">{r.choice_label}</Chip> : null}
             <RestaurantRow restaurant={restaurant} />
             <div className="grid grid-cols-3 gap-2 max-sm:grid-cols-1">
               {r.matching_dishes.map((dish: DishData) => (

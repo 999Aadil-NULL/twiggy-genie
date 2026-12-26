@@ -6,7 +6,7 @@ const ORDER = {
   order_id: "ord_abc",
   status: "OUT_FOR_DELIVERY" as const,
   total: 92,
-  items: [{ name: "Dabeli (Large)", quantity: 1 }],
+  items: [{ dish_id: "D0001", name: "Dabeli (Large)", quantity: 1 }],
   placed_at: "2026-12-25T16:15:36.882Z",
 };
 

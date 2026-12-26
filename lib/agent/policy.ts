@@ -70,13 +70,26 @@ export type PolicyFacts = {
   // reason: the server's empty_reason message (why nothing matches), stated to the user as-is.
   // namesDish: some result's dish NAME contains every word of the target ("rasmalai" yes,
   // "Desserts" or "chinese" no): a specific dish, not just a kind of food.
-  targetSearch?: { exactMatch: boolean; alternatives: string[]; matches?: string[]; reason?: string; namesDish?: boolean };
+  // choices: policy v4's labelled options (Cheapest / Fastest / Top rated), one per restaurant.
+  targetSearch?: {
+    exactMatch: boolean;
+    alternatives: string[];
+    matches?: string[];
+    reason?: string;
+    namesDish?: boolean;
+    choices?: { text: string; labels: string[] }[];
+  };
   // a quick safe search with no query: options to offer when asking or refusing
   quickOptions: string[];
   // Names of the dishes already in the cart, and whether the latest message asks to order the
   // cart ("order it", "rasmalai ka order confirm kar do"): see ordersTheCart.
   cartItemNames?: string[];
   cartOrderPhrase?: boolean;
+  // The user wants Genie to act without a choice ("you pick", "koi bhi", "one more X", or they
+  // picked one of the options shown).
+  direct?: boolean;
+  // The message asks to see options ("show me options", "kya kya hai"): choice even for a dish.
+  asksForOptions?: boolean;
 };
 
 export type Decision =
@@ -86,12 +99,16 @@ export type Decision =
   | { action: "REFUSE"; item: string; options: string[]; reason?: string }
   // Constraints but no specific dish ("something spicy under 300", "kuch meetha 200 ke andar"):
   // show the top safe options and let the user pick; nothing is added yet.
-  | { action: "CHOOSE"; options: string[] }
+  | { action: "CHOOSE"; options: string[]; labels?: string[] }
   // order: set for a new order, so the main loop is told to act (add + preview), not to list.
   // kind: what the user asked for, so the tool filter never drops the tool for it.
   | { action: "ACT"; kind?: IntentFrame["kind"]; matches?: string[]; order?: OrderAsk }
   // The user wants to order what is already in the cart: preview it, add nothing.
-  | { action: "ACT"; previewCart: true };
+  | { action: "ACT"; previewCart: true }
+  // "order again": the latest order's items, added again and previewed (a new order).
+  | { action: "ACT"; reorder: ReorderItem[] };
+
+export type ReorderItem = { dish_id: string; name: string; quantity: number };
 
 export type OrderAsk = {
   quantity: number | null;
@@ -100,6 +117,8 @@ export type OrderAsk = {
   diet: string | null;
   extraAllergens: string[];
   spice?: SpiceRange;
+  // Policy v4: exactly one safe option exists, so Genie acts and says it is the only one.
+  only?: string;
 };
 
 // A real constraint: a dish/cuisine/restaurant, a budget, a time limit, a diet or an allergen.
@@ -179,7 +198,7 @@ function dishWords(text: string): string[] {
 // ---- Limit scope (human decision, 26 Dec) ----
 
 // The previous assistant turn's policy: its decision, the options it offered and its limit.
-export type PreviousPolicy = { decision: string; options: string[]; limit: number | null };
+export type PreviousPolicy = { decision: string; options: string[]; labels?: string[]; limit: number | null; quantity?: number | null };
 
 // A stated limit applies to the request it was said in and to edits of that cart ("make it
 // two", "preview it", picking one of the options offered for it). A new request (another dish
@@ -231,11 +250,18 @@ export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
     return reason ? { action: "REFUSE", item, options, reason } : { action: "REFUSE", item, options };
   }
 
-  // Live testing: picking one dish for a vague request felt like guessing. Offer the top safe
-  // options instead; a named dish (or a named restaurant) still goes straight to the preview.
-  if (facts.targetSearch && isVagueRequest(frame, facts.targetSearch.namesDish)) {
-    return { action: "CHOOSE", options: facts.targetSearch.alternatives };
+  // Choice is opt-in (human decision, 26 Dec, after policy v4 regressed the eval): a named dish
+  // acts directly; constraint-only / kind-of-food requests, or a message that asks for options,
+  // get the labelled options. A named restaurant or "you pick" / "koi bhi" always acts.
+  const choices = facts.targetSearch?.choices ?? facts.targetSearch?.alternatives.map((text) => ({ text, labels: [] as string[] })) ?? [];
+  const offersChoice = Boolean(facts.targetSearch) && wantsChoice(frame, facts);
+  if (offersChoice && choices.length > 1) {
+    const labels = choices.map((c) => c.labels.join(" · "));
+    return labels.some(Boolean)
+      ? { action: "CHOOSE", options: choices.map((c) => c.text), labels }
+      : { action: "CHOOSE", options: choices.map((c) => c.text) };
   }
+  const only = offersChoice && choices.length === 1 ? choices[0].text : undefined;
 
   // Hand the exact safe matches to the main loop, so it doesn't re-search with worse filters.
   const matches = facts.targetSearch?.matches ?? [];
@@ -246,6 +272,7 @@ export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
     diet: frame.diet_override,
     extraAllergens: frame.extra_allergens,
     ...(frame.spice ? { spice: frame.spice } : {}),
+    ...(only ? { only } : {}),
   };
   return matches.length > 0 ? { action: "ACT", kind: "new_order", matches, order } : { action: "ACT", kind: "new_order", order };
 }
@@ -282,10 +309,41 @@ function ordersTheCart(frame: IntentFrame, facts: PolicyFacts): boolean {
   return frame.kind === "new_order" && !frame.refers_to_cart && targetInCart && frame.quantity === null;
 }
 
-// No dish named: no target at all, or a kind of food that no dish is named after.
-function isVagueRequest(frame: IntentFrame, namesDish: boolean | undefined): boolean {
-  if (frame.target === null) return true;
-  return frame.target_type !== "restaurant" && namesDish === false;
+// When the options are shown instead of acting (see decide).
+export function wantsChoice(frame: IntentFrame, facts: Pick<PolicyFacts, "direct" | "asksForOptions" | "targetSearch">): boolean {
+  if (namesRestaurant(frame) || facts.direct === true) return false;
+  if (facts.asksForOptions === true) return true;
+  // No dish named: no target at all, or a kind of food that no dish is named after.
+  return frame.target === null || (frame.target_type !== "restaurant" && facts.targetSearch?.namesDish === false);
+}
+
+// "show me options", "what choices", "what do you have", "kya kya hai", "kaunse", "menu".
+const ASKS_FOR_OPTIONS = /\b(?:options?|choices?|show\s+me|what\s+do\s+you\s+have|kya\s+kya\s+hai|kaun\s*se|kaunsa|menu)\b/i;
+export function asksForOptions(text: string): boolean {
+  return ASKS_FOR_OPTIONS.test(text);
+}
+
+function namesRestaurant(frame: IntentFrame): boolean {
+  return Boolean(frame.restaurant) || (frame.target_type === "restaurant" && frame.target !== null);
+}
+
+// Policy v4: "just order", "you pick", "any", "anything is fine", "koi bhi", "jaldi se order kar
+// do" leave the choice to Genie, so it acts instead of offering options.
+const LEAVES_IT_TO_GENIE =
+  /\b(?:just\s+order|you\s+(?:pick|choose|decide)|your\s+(?:pick|choice)|any(?:thing|one)?|whatever|koi\s+bhi|kuch\s+bhi|jaldi\s+(?:se\s+)?order)\b/i;
+export function leavesChoiceToGenie(text: string): boolean {
+  return LEAVES_IT_TO_GENIE.test(text);
+}
+
+export function asksToAddAgain(text: string): boolean {
+  return ADD_AGAIN_PATTERN.test(text);
+}
+
+// "order again", "same order", "repeat my last order", "phir se order kar do": the latest order.
+const ORDER_AGAIN =
+  /\b(?:order\s+(?:it\s+|that\s+|this\s+|the\s+same\s+)?again|same\s+order|repeat\s+(?:my\s+|the\s+)?(?:last\s+|previous\s+)?order|re-?order|phir\s+se\s+order|dobara\s+order|wahi\s+order)\b/i;
+export function asksToOrderAgain(text: string): boolean {
+  return ORDER_AGAIN.test(text) && !/\b(?:don'?t|do not|mat|nahi)\b/i.test(text);
 }
 
 // "Add one Jeera Rice from X" names a new dish: that is an order, not an edit of the cart,
@@ -334,11 +392,20 @@ export function policyNote(decision: Decision): string {
         `${decision.reason ?? "no dish matching it is safe for this user's diet and allergens"} ` +
         `Offer these safe alternatives instead: ${list(decision.options)}. Never add "${decision.item}".`
       );
-    case "CHOOSE":
-      return `Policy: CHOOSE. No specific dish was named: show these top safe options and ask which one; add nothing yet. Options: ${list(decision.options)}.`;
+    case "CHOOSE": {
+      const labelled = decision.options.map((option, i) => (decision.labels?.[i] ? `${decision.labels[i]}: ${option}` : option));
+      return `Policy: CHOOSE. No restaurant was named: show these safe options and ask which one; add nothing yet. Options: ${list(labelled)}.`;
+    }
     case "ACT":
       if ("previewCart" in decision) {
         return "Policy: PREVIEW CART. The user wants to order what is already in the cart. Do NOT add, change or remove anything: call preview_order now and show the preview, then wait for their yes.";
+      }
+      if ("reorder" in decision) {
+        const items = decision.reorder.map((i) => `${i.name} (${i.dish_id}) × ${i.quantity}`).join("; ");
+        return (
+          `Policy: ORDER AGAIN. Add exactly these items of the latest order with add_to_cart (dish id, quantity): ${items}. ` +
+          "Then call preview_order and show the preview: it is a new order. Never call place_order this turn: wait for the user's yes."
+        );
       }
       if (decision.order) return actOnOrderNote(decision.order, decision.matches);
       return "Policy: ACT. Use the tools to do what the user asked.";
@@ -368,6 +435,7 @@ function actOnOrderNote(order: OrderAsk, matches?: string[]): string {
     (limits.length > 0 ? `, such that ${limits.join(" and ")}` : "") +
     `. Add it with add_to_cart (quantity ${order.quantity ?? 1}), then call preview_order and show the preview. ` +
     (order.diet ? `The user asked for ${order.diet} food: every dish must be ${order.diet}. ` : "") +
+    (order.only ? `It is the only safe option for this request (${order.only}): say so in one short line. ` : "") +
     "Never call place_order this turn: wait for the user's yes."
   );
 }
@@ -430,6 +498,7 @@ export const BASE_TOOLS = [
 export function chosenTools(decision: Decision): string[] {
   if (decision.action !== "ACT") return [];
   if ("previewCart" in decision) return ["view_cart", "preview_order"];
+  if ("reorder" in decision) return ["add_to_cart", "preview_order"];
   if (decision.order) return ["add_to_cart", "preview_order"]; // ACT on a new order = add + preview
   if (decision.kind === "track") return ["track_order"];
   if (decision.kind === "cancel") return ["track_order", "cancel_order"];
