@@ -1,4 +1,4 @@
-// The MCP tools (MASTER_GUIDE §10). Each one is a thin wrapper: it takes the user from
+// The MCP tools. Each one is a thin wrapper: it takes the user from
 // the verified bearer token, calls a lib/commerce service (where every guardrail lives),
 // and returns structuredContent plus a one-line text summary for older clients.
 import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
@@ -20,7 +20,7 @@ function userIdOf(ctx: ServerContext): string {
   return userId;
 }
 
-// §6.6: failures are tool results with isError and the { error: {...} } shape, so the
+// Failures are tool results with isError and the { error: {...} } shape, so the
 // calling LLM can read the code and hint and correct itself.
 function errorResult(error: unknown) {
   if (!(error instanceof AppError)) {

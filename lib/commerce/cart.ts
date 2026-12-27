@@ -1,4 +1,4 @@
-// Cart service (MASTER_GUIDE §6.3, §9.4): one cart per user, one restaurant per cart.
+// Cart service: one cart per user, one restaurant per cart.
 // Every add/update re-checks the dish against the user's CURRENT profile.
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -163,7 +163,7 @@ export async function viewCart(userId: string) {
     items,
     total,
     eta_minutes: etaMinutes(slowestPrep, restaurant, customer.address),
-    // Soft budget: warn, never block (§6.3).
+    // Soft budget: warn, never block.
     warnings: total > customer.defaultBudget ? ["OVER_PROFILE_BUDGET"] : [],
   };
 }

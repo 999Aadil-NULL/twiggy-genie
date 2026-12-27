@@ -1,4 +1,4 @@
-// Opening hours (MASTER_GUIDE §6.6a). Orderability is `is_open` only; open_hours is
+// Opening hours. Orderability is `is_open` only; open_hours is
 // informational unless ENFORCE_OPEN_HOURS=true.
 import { ENFORCE_OPEN_HOURS, RESTAURANT_TIMEZONE } from "../config";
 

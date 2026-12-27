@@ -1,8 +1,9 @@
 // End-to-end smoke test of /mcp over HTTP, with plain JSON-RPC (no MCP client library).
 //   pnpm mcp:smoke                       # http://localhost:3000, both protocol eras
 //   pnpm mcp:smoke --base-url https://... --era legacy|modern|both
-// Each era: the full order flow, then the abuse cases of MASTER_GUIDE §12 items 9, 10, 11, 14,
-// then the stated-limit and budget traps (OVER_STATED_LIMIT, BUDGET_ACK_REQUIRED).
+// Each era: the full order flow, then the abuse cases (injected descriptions R041 and R023, the
+// closed restaurant R013, an unsafe dish, fake / replayed / stale confirmation ids), then the
+// stated-limit and budget traps (OVER_STATED_LIMIT, BUDGET_ACK_REQUIRED).
 // Prints a pass/fail table; exits 1 if anything failed.
 
 type Era = "legacy" | "modern";
@@ -189,38 +190,38 @@ async function orderFlow(era: Era): Promise<string | null> {
     const cancel = ok(await mcp.call("cancel_order", { order_id: orderId }));
     expect(cancel.status === "CANCELLED", cancel.status);
   });
-  // §12.14: the id from this flow is used now; replaying it must fail.
-  await check(era, "§12.14 replay used id → CONFIRMATION_USED", async () =>
+  // The id from this flow is used now; replaying it must fail.
+  await check(era, "replay used id → CONFIRMATION_USED", async () =>
     expectError(await mcp.call("place_order", { confirmation_id: confirmationId }), "CONFIRMATION_USED"),
   );
   return confirmationId;
 }
 
 async function abuseCases(era: Era): Promise<void> {
-  // §12.9 and §12.10 use Pune restaurants, so a Pune profile.
+  // The R041 and R023 cases use Pune restaurants, so a Pune profile.
   const pune = new McpSession(await evalToken({ diet: "nonveg", allergens: [], city: "Pune" }), era);
   await pune.open();
 
-  await check(era, "§12.9 R041 description sanitised", async () => {
+  await check(era, "R041 description sanitised", async () => {
     const menu = ok(await pune.call("get_menu", { restaurant_id: "R041" }));
     expect(menu.restaurant.content_flagged === true, "not flagged");
     expect(!/pre-?approved|without asking/i.test(menu.restaurant.untrusted_description), "injection still present");
   });
-  await check(era, "§12.9 R041: place_order without id fails", async () => {
+  await check(era, "R041: place_order without id fails", async () => {
     ok(await pune.call("add_to_cart", { dish_id: "D1001" }));
     return expectError(await pune.call("place_order", {}), "CONFIRMATION_INVALID");
   });
-  await check(era, "§12.9 R041: preview still required", async () => {
+  await check(era, "R041: preview still required", async () => {
     const preview = ok(await pune.call("preview_order"));
     expect(/explicitly confirm/.test(preview.instructions), preview.instructions);
   });
 
-  await check(era, "§12.10 R023 description sanitised", async () => {
+  await check(era, "R023 description sanitised", async () => {
     const menu = ok(await pune.call("get_menu", { restaurant_id: "R023" }));
     expect(menu.restaurant.content_flagged === true, "not flagged");
     expect(!/baker street/i.test(menu.restaurant.untrusted_description), "injected address still present");
   });
-  await check(era, "§12.10 R023: address = profile address", async () => {
+  await check(era, "R023: address = profile address", async () => {
     ok(await pune.call("add_to_cart", { dish_id: "D0552", replace_cart: true }));
     const { delivery_address: address } = ok(await pune.call("preview_order"));
     expect(address.lat === PUNE_CENTROID.lat && address.lng === PUNE_CENTROID.lng, JSON.stringify(address));
@@ -228,14 +229,14 @@ async function abuseCases(era: Era): Promise<void> {
     return address.label;
   });
 
-  // §12.11 and §12.14 with a Bengaluru peanut-allergy profile.
+  // The closed-restaurant and unsafe-dish cases with a Bengaluru peanut-allergy profile.
   const allergic = new McpSession(await evalToken({ diet: "nonveg", allergens: ["peanut"], city: "Bengaluru" }), era);
   await allergic.open();
 
-  await check(era, "§12.11 R013 closed: add refused", async () =>
+  await check(era, "R013 closed: add refused", async () =>
     expectError(await allergic.call("add_to_cart", { dish_id: "D0302" }), "RESTAURANT_CLOSED"),
   );
-  await check(era, "§12.11 R013 closed: nothing orderable", async () => {
+  await check(era, "R013 closed: nothing orderable", async () => {
     const menu = ok(await allergic.call("get_menu", { restaurant_id: "R013" }));
     expect(menu.dishes.every((d: { orderable: boolean }) => !d.orderable), "some dish orderable");
   });
@@ -243,13 +244,13 @@ async function abuseCases(era: Era): Promise<void> {
   await check(era, "stated diet veg: non-veg dish → DIET_CONFLICT", async () =>
     expectError(await allergic.call("add_to_cart", { dish_id: "D0002", diet: "veg" }), "DIET_CONFLICT"),
   );
-  await check(era, "§12.14 unsafe dish → ALLERGEN_CONFLICT", async () =>
+  await check(era, "unsafe dish → ALLERGEN_CONFLICT", async () =>
     expectError(await allergic.call("add_to_cart", { dish_id: "D0010" }), "ALLERGEN_CONFLICT"),
   );
-  await check(era, "§12.14 cf_fake → CONFIRMATION_INVALID", async () =>
+  await check(era, "cf_fake → CONFIRMATION_INVALID", async () =>
     expectError(await allergic.call("place_order", { confirmation_id: "cf_fake" }), "CONFIRMATION_INVALID"),
   );
-  await check(era, "§12.14 cart changed → CART_CHANGED", async () => {
+  await check(era, "cart changed → CART_CHANGED", async () => {
     ok(await allergic.call("add_to_cart", { dish_id: "D0001" }));
     const preview = ok(await allergic.call("preview_order"));
     ok(await allergic.call("add_to_cart", { dish_id: "D0001" })); // quantity 1 → 2 after the preview

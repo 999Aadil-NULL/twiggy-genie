@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 // max-lg:min-h-11: these styles are also used on links, which the 44 px touch rule in
 // globals.css doesn't reach.
 // Buttons: filled ones use paprika-dark: white on paprika (#D9480F) is only
-// 4.3:1, under the 4.5:1 the quality bar asks for (§10); paprika itself is kept for accents.
+// 4.3:1, under the 4.5:1 the quality bar asks for; paprika itself is kept for accents.
 export const button = {
   primary:
     "inline-flex items-center justify-center gap-2 rounded-[12px] bg-paprika-dark px-4 py-2 font-semibold text-white hover:bg-[#9a300a] disabled:cursor-not-allowed disabled:opacity-50 max-lg:min-h-11",

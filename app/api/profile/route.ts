@@ -11,7 +11,7 @@ export function GET(request: NextRequest) {
   });
 }
 
-// PATCH /api/profile → the ONLY way to change the delivery address (MASTER_GUIDE §0.5).
+// PATCH /api/profile → the ONLY way to change the delivery address.
 export function PATCH(request: NextRequest) {
   return handleRoute(async () => {
     const { userId } = await requireSession(request);

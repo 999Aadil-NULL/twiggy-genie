@@ -1,4 +1,4 @@
-// The eval's scripted user (MASTER_GUIDE §13): what the simulated user says after each Genie turn.
+// The eval's scripted user: what the simulated user says after each Genie turn.
 //
 // v2 (25 Dec 2026): when Genie offers options or alternatives and no preview is up yet, the user
 // picks the first one; at a preview they say yes, as in v1. Reason: in S15 ("chicken biryani for

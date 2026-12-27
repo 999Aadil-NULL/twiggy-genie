@@ -7,7 +7,7 @@ const placedAt = new Date("2026-12-24T12:00:00Z");
 const order: SimOrder = { status: "PLACED", placedAt, etaMinutes: 40, maxPrepMinutes: 15 };
 const at = (realSeconds: number) => new Date(placedAt.getTime() + realSeconds * 1000);
 
-describe("simulator (§8) at exact boundaries, SIM_SPEED=10", () => {
+describe("simulator at exact boundaries, SIM_SPEED=10", () => {
   // Boundaries in real seconds: ACCEPTED 1×6, PREPARING 2×6, OUT (2+15)×6, DELIVERED 40×6.
   it.each([
     [0, "PLACED"],
@@ -51,7 +51,7 @@ describe("simulator (§8) at exact boundaries, SIM_SPEED=10", () => {
   });
 });
 
-describe("cart hash (§6.4)", () => {
+describe("cart hash", () => {
   const base = {
     restaurantId: "R001",
     lines: [

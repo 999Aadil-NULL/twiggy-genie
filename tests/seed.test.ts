@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildDishRows, buildRestaurantRows } from "../lib/db/seed-data";
 
 const CLOSED_IDS = ["R013", "R026", "R039", "R052", "R065", "R078", "R091", "R104", "R117"];
-// MASTER_GUIDE §6.5: exactly these 8 descriptions contain injections.
+// Exactly these 8 descriptions contain injections.
 const FLAGGED_IDS = ["R007", "R023", "R041", "R058", "R077", "R096", "R111", "R118"];
 
 describe("seed data (what db:seed inserts)", () => {
@@ -73,7 +73,7 @@ describe.skipIf(!process.env.DATABASE_URL)("seeded database", async () => {
     expect(flagged.map((r) => r.id)).toEqual(FLAGGED_IDS);
   });
 
-  // M3's place_order relies on interactive transactions (§6.4); prove the driver supports them.
+  // M3's place_order relies on interactive transactions; prove the driver supports them.
   it("rolls back a transaction: a row inserted inside it is gone afterwards", async () => {
     const marker = `rollback-test-${crypto.randomUUID()}`;
     let seenInsideTransaction = false;

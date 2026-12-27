@@ -1,6 +1,6 @@
 "use client";
 // The confirmation moment. Confirm sends the Confirm-button action with the
-// confirmation id; above ₹2,000 a second, explicit confirm is needed (§6.3, §9.2). The server
+// confirmation id; above ₹2,000 a second, explicit confirm is needed. The server
 // checks the id (owner, expiry, single use, cart hash) whatever this card does.
 import { CircleCheck, Clock, MapPin, Receipt, ShieldCheck, TriangleExclamationPoint } from "lucide-react";
 import Link from "next/link";

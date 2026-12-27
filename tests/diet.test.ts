@@ -8,7 +8,7 @@ import {
 import { normaliseCity } from "../lib/config";
 import { createRateLimiter } from "../lib/auth/rate-limit";
 
-describe("allergen normalisation (MASTER_GUIDE §5)", () => {
+describe("allergen normalisation", () => {
   it.each([
     ["Peanuts ", ["peanut"]],
     ["nuts", ["peanut", "tree_nut"]],
@@ -45,7 +45,7 @@ describe("allergen normalisation (MASTER_GUIDE §5)", () => {
   });
 });
 
-describe("diet normalisation (MASTER_GUIDE §5)", () => {
+describe("diet normalisation", () => {
   it.each([
     ["veg", "veg"],
     ["Vegetarian", "veg"],
@@ -65,7 +65,7 @@ describe("diet normalisation (MASTER_GUIDE §5)", () => {
   });
 });
 
-describe("city normalisation (MASTER_GUIDE §5)", () => {
+describe("city normalisation", () => {
   it.each([
     ["Bangalore", "Bengaluru"],
     ["bengaluru", "Bengaluru"],

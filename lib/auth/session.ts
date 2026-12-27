@@ -1,4 +1,4 @@
-// Web sessions: a signed JWT (HS256) in the httpOnly cookie `tg_session` (MASTER_GUIDE §2).
+// Web sessions: a signed JWT (HS256) in the httpOnly cookie `tg_session`.
 import { jwtVerify, SignJWT } from "jose";
 import type { NextRequest, NextResponse } from "next/server";
 

@@ -1,4 +1,4 @@
-// One error shape for every tool and route (MASTER_GUIDE §6.6):
+// One error shape for every tool and route:
 // { error: { code, message, details?, hint? } }
 import { NextResponse } from "next/server";
 import type { z } from "zod";
@@ -45,7 +45,7 @@ export function validationError(message: string, details?: Record<string, unknow
 
 export type Alternative = { dish_id: string; name: string; price: number };
 
-// Hint that lets any client LLM self-correct: name up to 3 safe dishes to offer instead (§6.6).
+// Hint that lets any client LLM self-correct: name up to 3 safe dishes to offer instead.
 export function alternativesHint(alternatives: Alternative[]): string {
   if (alternatives.length === 0) {
     return "No safe dish at this restaurant fits your profile. Search other restaurants; unsafe dishes are already excluded.";
@@ -70,7 +70,7 @@ export function parseInput<T extends z.ZodType>(schema: T, raw: unknown): z.infe
   return parsed.data;
 }
 
-// The §6.6 body, shared by REST responses and MCP tool errors.
+// The error body, shared by REST responses and MCP tool errors.
 export function errorBody(error: AppError) {
   return {
     error: {

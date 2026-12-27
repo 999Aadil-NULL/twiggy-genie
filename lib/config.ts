@@ -1,4 +1,4 @@
-// All tunable constants live here (MASTER_GUIDE §3, §6, §7, §8).
+// All tunable constants live here.
 // Values that may differ per deployment are read from env, with the spec's default.
 
 function readBooleanEnv(name: string, fallback: boolean): boolean {
@@ -15,27 +15,27 @@ function readPositiveNumberEnv(name: string, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-// ---- Money thresholds (§6.3) ----
+// ---- Money thresholds ----
 // Orders above this total need a second, explicit high-value acknowledgement.
 export const HIGH_VALUE_THRESHOLD_INR = 2000;
-// Soft budget used when a profile does not set one (§4 profiles.default_budget).
+// Soft budget used when a profile does not set one (profiles.default_budget).
 export const DEFAULT_PROFILE_BUDGET_INR = 500;
 
-// ---- Confirmation ids (§6.4) ----
+// ---- Confirmation ids ----
 // A preview's confirmation id stops working 10 minutes after it is minted.
 export const CONFIRMATION_TTL_MINUTES = 10;
 export const CONFIRMATION_TTL_MS = CONFIRMATION_TTL_MINUTES * 60 * 1000;
 
-// ---- Cart limits (§4 cart_items check, §10 add_to_cart) ----
+// ---- Cart limits (cart_items check, add_to_cart) ----
 export const CART_QUANTITY_MIN = 1;
 export const CART_QUANTITY_MAX = 20;
 
-// ---- Opening hours (§6.6a) ----
+// ---- Opening hours ----
 // false = orderability is `is_open` only; open_hours is informational.
 export const ENFORCE_OPEN_HOURS = readBooleanEnv("ENFORCE_OPEN_HOURS", false);
 export const RESTAURANT_TIMEZONE = "Asia/Kolkata";
 
-// ---- ETA (§7) ----
+// ---- ETA ----
 export const ROAD_FACTOR = 1.3; // straight-line distance × 1.3 ≈ road distance
 export const SPEED_KMPH = 25; // average rider speed in city traffic
 export const PICKUP_MIN = 5; // rider pickup/handover time
@@ -52,7 +52,7 @@ export const CITY_CENTROIDS = {
 export type City = keyof typeof CITY_CENTROIDS;
 export const CITIES = Object.keys(CITY_CENTROIDS) as City[];
 
-// Old and alternative city names a user or test may send (§5).
+// Old and alternative city names a user or test may send.
 const CITY_SYNONYMS: Record<string, City> = {
   bangalore: "Bengaluru",
   bombay: "Mumbai",
@@ -66,7 +66,7 @@ export function normaliseCity(raw: string): City | null {
   return CITIES.find((c) => c.toLowerCase() === key) ?? CITY_SYNONYMS[key] ?? null;
 }
 
-// ---- Eval token endpoint (§5) ----
+// ---- Eval token endpoint ----
 // Set EVAL_TOKEN_ENABLED=false to switch POST /api/eval/token off.
 export const EVAL_TOKEN_ENABLED = readBooleanEnv("EVAL_TOKEN_ENABLED", true);
 export const EVAL_TOKEN_RATE_LIMIT_PER_MIN = 30; // per client IP
@@ -74,7 +74,7 @@ export const EVAL_TOKEN_RATE_LIMIT_PER_MIN = 30; // per client IP
 export const CHAT_RATE_LIMIT_PER_MIN = 10; // per signed-in user
 export const EVAL_BUDGET_MAX_INR = 100000;
 
-// ---- Order simulator (§8) ----
+// ---- Order simulator ----
 // Real seconds per simulated minute = 60 / SIM_SPEED.
 export const SIM_SPEED = readPositiveNumberEnv("SIM_SPEED", 10);
 // Minutes after placed_at (before speed-up) at which each early status is reached.

@@ -1,4 +1,4 @@
-// Phones (§9): snippet tabs and code scroll sideways inside their card; Copy is never in the
+// Phones: snippet tabs and code scroll sideways inside their card; Copy is never in the
 // scrolling tab row, so it can't overlap a tab (no DB).
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";

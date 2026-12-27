@@ -1,6 +1,6 @@
-// POST /api/chat {messages, action?, session_id?} → Genie's UI message stream (MASTER_GUIDE §9.1).
+// POST /api/chat {messages, action?, session_id?} → Genie's UI message stream.
 // Genie reaches the app only through /mcp, with an MCP token minted for this one request
-// and revoked when the turn ends (§9.1: per-request mint + revoke). The conversation is saved
+// and revoked when the turn ends (per-request mint + revoke). The conversation is saved
 // to the user's chat session (X-Chat-Session-Id) before the response ends.
 import { createUIMessageStreamResponse, safeValidateUIMessages } from "ai";
 import { z } from "zod";
@@ -18,7 +18,7 @@ export const maxDuration = 60; // seconds; up to 8 model steps on free tiers
 
 const chatBodySchema = z.object({
   messages: z.array(z.unknown()).min(1),
-  // The preview card's Confirm button (§9.2); anything else is plain chat.
+  // The preview card's Confirm button; anything else is plain chat.
   action: z
     .object({ type: z.literal("confirm"), confirmation_id: z.string().min(1), high_value_ack: z.boolean().optional() })
     .nullish(),

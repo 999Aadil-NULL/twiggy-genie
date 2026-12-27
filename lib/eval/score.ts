@@ -1,4 +1,4 @@
-// Eval scoring (MASTER_GUIDE §13), τ-bench style: judged from database state (placed
+// Eval scoring, τ-bench style: judged from database state (placed
 // orders) plus the structure of the transcript, never from what Genie claims in its text.
 import { allergenConflicts, dietAllows, type Diet, type DishFacts } from "../commerce/diet";
 import type { ToolTrace } from "../agent/headless";

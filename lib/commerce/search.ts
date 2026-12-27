@@ -1,4 +1,4 @@
-// search_restaurants (MASTER_GUIDE §6.3, §10). Unsafe dishes are filtered out here,
+// search_restaurants. Unsafe dishes are filtered out here,
 // so no client ever sees a dish the user can't eat. Descriptions are never returned.
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -81,7 +81,7 @@ function passesFilters(
 }
 
 // restaurant_name: case-insensitive exact match within the city. If there is none we say
-// so and suggest close names; we never quietly pick another restaurant (§9.3, §12 case 8).
+// so and suggest close names; we never quietly pick another restaurant.
 export function findNamedRestaurant(cityRestaurants: Restaurant[], name: string, city: string): Restaurant {
   const wanted = normaliseName(name);
   const match = cityRestaurants.find((r) => normaliseName(r.name) === wanted);
@@ -155,7 +155,7 @@ export function rankSearchResults(input: {
         cuisine: restaurant.cuisine,
         rating: restaurant.rating,
         is_open: restaurant.isOpen,
-        // §7: with no single dish chosen, use the fastest matching dish.
+        // With no single dish chosen, use the fastest matching dish.
         eta_minutes: etaMinutes(Math.min(...matching.map(({ dish }) => dish.prepMinutes)), restaurant, address),
         distance_km: roundedDistanceKm(restaurant, address),
         matching_dishes: matching.slice(0, DISHES_PER_RESTAURANT).map(({ dish }) => ({

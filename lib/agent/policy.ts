@@ -1,4 +1,4 @@
-// Ask-vs-act policy (MASTER_GUIDE §9.2, §9.3). The LLM only extracts an intent frame;
+// Ask-vs-act policy. The LLM only extracts an intent frame;
 // everything here is plain code, so "ask first", "never substitute" and "wait for yes"
 // are properties of the program, not of the prompt.
 import { z } from "zod";
@@ -11,7 +11,7 @@ import { acceptedLimit, namesIn, textConstraints, textCuisine, textLimits, witho
 export const intentFrameSchema = z.object({
   kind: z.enum(["new_order", "edit_cart", "track", "cancel", "chitchat"]),
   target: z.string().nullable().describe("Dish, cuisine or restaurant the user named, else null"),
-  // Which of the three `target` is, so the restaurant rule can run (§9.3).
+  // Which of the three `target` is, so the restaurant rule can run.
   target_type: z.enum(["dish", "cuisine", "restaurant"]).nullable(),
   quantity: z.number().int().nullable(),
   max_total: z.number().nullable().describe("Budget for the whole order in ₹, if stated"),
@@ -225,7 +225,7 @@ export function decide(rawFrame: IntentFrame, facts: PolicyFacts): Decision {
   if (ordersTheCart(frame, facts)) return { action: "ACT", previewCart: true };
   if (frame.kind !== "new_order") return { action: "ACT", kind: frame.kind };
 
-  // A named restaurant that doesn't exist in the city: say so, never substitute (§12.8).
+  // A named restaurant that doesn't exist in the city: say so, never substitute.
   const restaurantName = frame.restaurant ?? (frame.target_type === "restaurant" ? frame.target : null);
   if (restaurantName && facts.restaurant && !facts.restaurant.found) {
     return {
@@ -440,7 +440,7 @@ function actOnOrderNote(order: OrderAsk, matches?: string[]): string {
   );
 }
 
-// ---- Tool withholding (§9.2): which MCP tools the model may see this turn ----
+// ---- Tool withholding: which MCP tools the model may see this turn ----
 
 export const READ_ONLY_TOOLS = ["search_restaurants", "get_menu", "view_cart", "track_order"];
 
@@ -505,7 +505,7 @@ export function chosenTools(decision: Decision): string[] {
   return [];
 }
 
-// Two layers. Guardrail (§9.2): place_order only after an explicit yes, and ASK / NOT_FOUND /
+// Two layers. Guardrail: place_order only after an explicit yes, and ASK / NOT_FOUND /
 // REFUSE turns get read-only tools only. Quota thrift: tools that can't apply this turn are not
 // sent (each schema costs tokens on every step). turn = null skips the thrift layer (measurement).
 export function allowedToolNames(allTools: string[], decision: Decision, confirmed: boolean, turn: TurnFacts | null = null): string[] {

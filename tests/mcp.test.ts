@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isAllowedOrigin } from "../lib/mcp/origin";
 
-describe("Origin allowlist (§5)", () => {
+describe("Origin allowlist", () => {
   const appUrl = "https://twiggy-genie.vercel.app";
 
   it("allows a missing Origin (non-browser clients)", () => {
@@ -171,7 +171,7 @@ describe.skipIf(!process.env.DATABASE_URL)("/mcp route (M4)", async () => {
     expect(notGiven.result.structuredContent.items.map((i: { dish_id: string }) => i.dish_id)).toEqual(["D0002"]);
   });
 
-  it("returns isError with the §6.6 shape for guardrail failures", async () => {
+  it("returns isError with the shared error shape for guardrail failures", async () => {
     // D0010 contains peanut; this user is allergic.
     const add = await readRpc(
       await route.POST(

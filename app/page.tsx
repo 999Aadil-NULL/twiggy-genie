@@ -251,7 +251,7 @@ export default async function Home() {
       <header className="sticky top-0 z-20 border-b border-line bg-cream/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-8 px-6 max-sm:gap-3 max-sm:px-4">
           <Logo />
-          {/* §9: no room for the section links below 1024 px; the page itself is the navigation there. */}
+          {/* No room for the section links below 1024 px; the page itself is the navigation there. */}
           <nav aria-label="Sections" className="flex gap-1 text-sm font-medium text-ink-muted max-lg:hidden">
             <a href="#how" className="rounded-full px-3 py-1.5 hover:bg-trace-bg hover:text-ink">How it works</a>
             <a href="#safety" className="rounded-full px-3 py-1.5 hover:bg-trace-bg hover:text-ink">Why it&apos;s safe</a>

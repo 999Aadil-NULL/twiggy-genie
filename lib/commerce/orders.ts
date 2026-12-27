@@ -1,4 +1,4 @@
-// Orders (MASTER_GUIDE §6.4, §8, §10): preview mints a confirmation id; place_order
+// Orders: preview mints a confirmation id; place_order
 // needs that id and checks everything again inside ONE database transaction.
 import { createHash, randomBytes } from "node:crypto";
 import { and, asc, desc, eq, gte, isNull, ne, sum } from "drizzle-orm";
@@ -79,7 +79,7 @@ function toLines(cart: CurrentCart): OrderLine[] {
   }));
 }
 
-// §6.4 step 2: sha256 of the sorted [dish_id, qty, unit_price] lines + restaurant + address.
+// Cart hash: sha256 of the sorted [dish_id, qty, unit_price] lines + restaurant + address.
 // Any change to items, prices, restaurant or delivery address changes the hash.
 export function computeCartHash(input: {
   restaurantId: string | null;
@@ -103,7 +103,7 @@ function hashOf(cart: CurrentCart, customer: Customer): string {
   });
 }
 
-// §6.4 step 1 / step 5: non-empty, open restaurant, every item still safe for the
+// Checked at preview and again at place_order: non-empty, open restaurant, every item still safe for the
 // CURRENT profile (it may have changed since the items were added).
 function assertCartOrderable(cart: CurrentCart, customer: Customer): Restaurant {
   if (!cart.restaurant || cart.rows.length === 0) {
@@ -207,9 +207,9 @@ export async function previewOrder(userId: string, rawArgs: unknown = {}) {
   // Checked before a confirmation id exists, so an over-limit cart can't be confirmed.
   await assertWithinStatedLimit(userId, cart, total, args.max_total ?? undefined);
   const eta = etaOf(lines, restaurant, customer);
-  // Above ₹2,000 the order needs a second, explicit acknowledgement (§6.3).
+  // Above ₹2,000 the order needs a second, explicit acknowledgement.
   const requiresHighValueAck = total > HIGH_VALUE_THRESHOLD_INR;
-  // Over the profile budget the user must have seen that and said yes anyway (§6.3).
+  // Over the profile budget the user must have seen that and said yes anyway.
   const requiresBudgetAck = total > customer.defaultBudget;
   const expiresAt = new Date(Date.now() + CONFIRMATION_TTL_MS);
   const confirmationId = "cf_" + randomBytes(16).toString("base64url");
@@ -287,7 +287,7 @@ export async function placeOrder(userId: string, rawArgs: unknown) {
   const confirmationId = args.confirmation_id;
   const customer = await getCustomer(userId);
 
-  // §6.4: every check and the claim happen in ONE transaction. Any error rolls it all back,
+  // Every check and the claim happen in ONE transaction. Any error rolls it all back,
   // so a failed attempt never consumes the id or touches the cart.
   return getDb().transaction(async (tx) => {
     // 1. Exists AND belongs to this user. Another user's id gets the same error as a
@@ -388,7 +388,7 @@ export async function placeOrder(userId: string, rawArgs: unknown) {
   });
 }
 
-// ---- Simulator persistence (§8: compute on read, persist if it advanced) ----
+// ---- Simulator persistence (compute on read, persist if it advanced) ----
 
 type OrderRow = typeof orders.$inferSelect;
 
@@ -466,7 +466,7 @@ export async function cancelOrder(userId: string, rawArgs: unknown) {
     const order = await lockOwnOrder(tx, userId, args.order_id);
     const status = await syncOrder(tx, order, now);
 
-    // Only before the kitchen starts: PLACED or ACCEPTED (§8).
+    // Only before the kitchen starts: PLACED or ACCEPTED.
     if (!CANCELLABLE_STATUSES.includes(status)) {
       throw new AppError(
         "ORDER_NOT_CANCELLABLE",

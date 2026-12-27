@@ -29,7 +29,7 @@ function dish(vegType: DishFacts["vegType"], jainFriendly = false, allergens: st
   return { vegType, jainFriendly, allergens };
 }
 
-// ---- §6.2 diet × veg_type ----
+// ---- Diet × veg_type ----
 
 describe("dietAllows: every diet × veg_type", () => {
   // [diet, veg, egg, nonveg, veg+jain_friendly]
@@ -53,7 +53,7 @@ describe("dietAllows: every diet × veg_type", () => {
   });
 });
 
-// ---- §6.2 allergens: only the allergens field counts ----
+// ---- Allergens: only the allergens field counts ----
 
 describe("allergenConflicts uses only the allergens field", () => {
   it("ignores the dish name and veg_type", () => {
@@ -78,7 +78,7 @@ describe("allergenConflicts uses only the allergens field", () => {
   });
 });
 
-// ---- §6.1 tighten-only ----
+// ---- Tighten-only ----
 
 describe("per-request diet and allergens can tighten but never loosen", () => {
   it.each([
@@ -104,9 +104,9 @@ describe("per-request diet and allergens can tighten but never loosen", () => {
   });
 });
 
-// ---- §7 ETA with fixed coordinates ----
+// ---- ETA with fixed coordinates ----
 
-describe("ETA (§7)", () => {
+describe("ETA", () => {
   it("one degree of longitude at the equator is ~111.19 km", () => {
     expect(haversineKm({ lat: 0, lng: 0 }, { lat: 0, lng: 1 })).toBeCloseTo(111.19, 1);
   });
@@ -127,9 +127,9 @@ describe("ETA (§7)", () => {
   });
 });
 
-// ---- §6.6a hours with midnight wrap-around ----
+// ---- Hours with midnight wrap-around ----
 
-describe("opening hours (§6.6a)", () => {
+describe("opening hours", () => {
   // 01:00 IST = 19:30 UTC the previous day; 15:00 IST = 09:30 UTC.
   const at0100Ist = new Date("2026-12-23T19:30:00Z");
   const at1500Ist = new Date("2026-12-24T09:30:00Z");

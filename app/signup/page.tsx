@@ -1,5 +1,5 @@
 "use client";
-// Sign-up includes diet and allergens so a new user starts with a full profile (§8).
+// Sign-up includes diet and allergens so a new user starts with a full profile.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";

@@ -1,5 +1,5 @@
-// One shared Drizzle client over Neon's WebSocket Pool driver (MASTER_GUIDE §2).
-// We use the Pool (not the HTTP driver) because place_order (§6.4) needs a real
+// One shared Drizzle client over Neon's WebSocket Pool driver.
+// We use the Pool (not the HTTP driver) because place_order needs a real
 // interactive transaction. Node.js runtime only: never import this from Edge code.
 import { Pool } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-serverless";

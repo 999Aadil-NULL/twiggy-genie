@@ -1,4 +1,4 @@
-// Password hashing with bcrypt, cost 10 (MASTER_GUIDE §2).
+// Password hashing with bcrypt, cost 10.
 import bcrypt from "bcryptjs";
 
 const BCRYPT_COST = 10;

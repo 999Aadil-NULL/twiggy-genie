@@ -1,4 +1,4 @@
-// Output schemas for the MCP tools (MASTER_GUIDE §10). They describe what the
+// Output schemas for the MCP tools. They describe what the
 // lib/commerce services return, so clients get typed structuredContent.
 import { z } from "zod";
 

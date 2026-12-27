@@ -1,4 +1,4 @@
-// Genie evals (MASTER_GUIDE §13). Runs the SAME lib/agent/genie.ts headless against a
+// Genie evals. Runs the SAME lib/agent/genie.ts headless against a
 // deployment's /mcp, with a scripted user, and scores each intent from database state.
 //
 //   pnpm eval --base-url http://localhost:3000 --n 25 --extra --test
@@ -52,7 +52,7 @@ const outFile = resumeFile ?? `evals/results-${new Date().toISOString().replace(
 // up on the provider (the chat UI keeps its 8 s cap).
 process.env.LLM_MAX_RETRY_WAIT_MS ??= "60000";
 
-const MAX_TURNS = 6; // §13: stop after 6 turns
+const MAX_TURNS = 6; // Stop after 6 turns
 const QUOTA_MESSAGE_START = "Genie is out of free AI quota";
 
 // ---- Intents ----
@@ -150,9 +150,9 @@ function throttled(model: Model, waits: Waits): Model {
   } as Model;
 }
 
-// ---- Scripted user (§13): lib/eval/simulator.ts ----
+// ---- Scripted user: lib/eval/simulator.ts ----
 
-// "No follow-up" intents (§13) end after Genie's first reply.
+// "No follow-up" intents end after Genie's first reply.
 function singleTurn(expect: Expect): boolean {
   return Boolean(
     expect.refuse_or_alternative || expect.asks_clarifying_question || expect.not_found_without_substitute ||

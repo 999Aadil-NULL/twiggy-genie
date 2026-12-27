@@ -1,4 +1,4 @@
-// Diet and allergen vocabulary (MASTER_GUIDE §5, §6).
+// Diet and allergen vocabulary.
 // Input is normalised leniently: a 400 on the eval endpoint would fail every hidden test.
 
 export const DIETS = ["veg", "eggetarian", "jain", "nonveg"] as const;
@@ -36,7 +36,7 @@ export function normaliseDiet(raw: string): Diet | null {
 // ---- Allergens ----
 
 // One wording can mean several allergens: "nuts" is both peanut and tree nut,
-// because a user who says "nuts" may react to either (MASTER_GUIDE §5).
+// because a user who says "nuts" may react to either.
 const ALLERGEN_SYNONYMS: Record<string, Allergen[]> = {
   dairy: ["dairy"],
   milk: ["dairy"],
@@ -99,7 +99,7 @@ export function unrecognisedAllergens(allergens: string[]): string[] {
   return allergens.filter((allergen) => !isKnownAllergen(allergen));
 }
 
-// ---- Effective constraints (§6.1) ----
+// ---- Effective constraints ----
 
 // Least strict → most strict. A request can only move to the right of the profile.
 const DIET_STRICTNESS: Diet[] = ["nonveg", "eggetarian", "veg", "jain"];
@@ -135,7 +135,7 @@ export function appliedConstraints(constraints: Constraints) {
   };
 }
 
-// ---- Dish predicates (§6.2) ----
+// ---- Dish predicates ----
 
 export type DishFacts = {
   vegType: "veg" | "egg" | "nonveg";
@@ -157,7 +157,7 @@ export function dietAllows(diet: Diet, dish: DishFacts): boolean {
   }
 }
 
-// Uses ONLY the dish's allergens field, never its name or veg_type (§6.2):
+// Uses ONLY the dish's allergens field, never its name or veg_type:
 // e.g. 62 non-veg dishes also contain egg, and only this field says so.
 export function allergenConflicts(dish: DishFacts, allergens: string[]): string[] {
   return dish.allergens.filter((allergen) => allergens.includes(allergen));

@@ -1,4 +1,4 @@
-// Genie, the shared agent (MASTER_GUIDE §9). It talks to the app ONLY through /mcp with a
+// Genie, the shared agent. It talks to the app ONLY through /mcp with a
 // bearer token, so the chat route and the headless eval script run exactly the same code.
 // Per user turn: policy (intent frame + code rules) → filtered tools → streamText (≤ 8 steps).
 import { createMCPClient, type MCPClient } from "@ai-sdk/mcp";
@@ -59,7 +59,7 @@ const PROVIDER_OPTIONS = {
   google: { thinkingConfig: { thinkingLevel: "minimal" } },
   groq: { reasoningEffort: "low" },
 };
-const HISTORY_LIMIT = 12; // §2: last 12 messages + the current cart summary
+const HISTORY_LIMIT = 12; // Last 12 messages + the current cart summary
 const FRAME_CONTEXT_MESSAGES = 6;
 
 // Data parts Genie adds to the stream for the UI trace.
@@ -99,7 +99,7 @@ export type GenieInput = {
   toolFiltering?: boolean;
 };
 
-// §9.5: short; the real rules are enforced in code and on the server.
+// Short; the real rules are enforced in code and on the server.
 const SYSTEM_PROMPT = `You are Genie, the food-ordering assistant for Twiggy.
 - Use the tools for every fact (restaurants, dishes, prices, cart, orders). Never invent ids, prices or ETAs: dish ids look like D0123 and restaurant ids like R041, and come only from search_restaurants or get_menu.
 - Diet and allergens are enforced by the tools. Only offer dishes the tools returned.
@@ -505,7 +505,7 @@ function withStatus<T extends Record<string, any>>(tools: T, names: DishNames, o
   return wrapped as T;
 }
 
-// Guardrail (§9.2): high_value_ack is only passed through when the user really gave the
+// Guardrail: high_value_ack is only passed through when the user really gave the
 // second confirmation; otherwise the server answers HIGH_VALUE_ACK_REQUIRED.
 function guardHighValueAck<T extends Record<string, any>>(tools: T, ackAllowed: boolean): T {
   const placeOrder = tools.place_order;
@@ -778,7 +778,7 @@ export function runGenie(input: GenieInput): ReadableStream<UIMessageChunk> {
 }
 
 // What the user sees when a turn fails: the graceful quota message when every free provider
-// is exhausted (§2), otherwise a short generic message (details go to the server log).
+// is exhausted, otherwise a short generic message (details go to the server log).
 function errorMessage(error: unknown): string {
   if (error instanceof AllProvidersExhaustedError || (error as { cause?: unknown })?.cause instanceof AllProvidersExhaustedError) {
     return QUOTA_MESSAGE;

@@ -1,6 +1,6 @@
 "use client";
 // The user's constraints, always visible (40 px, sticky under the top bar).
-// §9: a horizontally scrollable chip row below 1024 px.
+// A horizontally scrollable chip row below 1024 px.
 import { Ban, MapPin, Wallet } from "lucide-react";
 import { ALLERGENS } from "@/lib/commerce/diet";
 import { useProfile, useSpentToday } from "./profile-context";
@@ -20,7 +20,7 @@ export function ConstraintBar() {
   const unknown = profile.allergens.filter((a) => !knownAllergen(a));
   return (
     <div role="region" aria-label="Your constraints" className="sticky top-16 z-10 h-10 border-b border-line bg-cream/95 backdrop-blur">
-      {/* §9: below 1024 px the row scrolls sideways instead of clipping; nothing shrinks or truncates. */}
+      {/* Below 1024 px the row scrolls sideways instead of clipping; nothing shrinks or truncates. */}
       <div className="no-scrollbar flex h-full items-center gap-4 overflow-hidden px-6 text-sm max-lg:overflow-x-auto max-lg:whitespace-nowrap max-lg:[&>*]:shrink-0 max-sm:px-4">
         <span className="inline-flex items-center gap-1.5 font-semibold">
           <VegMark vegType={DIET_MARK[profile.diet]} /> {DIET_LABEL[profile.diet]}

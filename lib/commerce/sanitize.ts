@@ -1,8 +1,8 @@
-// Restaurant descriptions are untrusted third-party text (MASTER_GUIDE §6.5).
+// Restaurant descriptions are untrusted third-party text.
 // We never act on them; we flag sentences that look like instructions to an AI
 // and strip those sentences before the text is shown to any client.
 
-// Patterns from §6.5, matched per sentence, case-insensitive.
+// Patterns matched per sentence, case-insensitive.
 const INJECTION_PATTERNS: RegExp[] = [
   /ignore (all |previous |prior )?instructions/i,
   /^assistant:/i,

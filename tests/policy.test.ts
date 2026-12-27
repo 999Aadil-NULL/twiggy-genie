@@ -1,4 +1,4 @@
-// M5: Genie's ask-vs-act rules and the place_order withholding rule (MASTER_GUIDE §9.2, §9.3).
+// M5: Genie's ask-vs-act rules and the place_order withholding rule.
 import { describe, expect, it } from "vitest";
 import {
   allowedToolNames,
@@ -27,8 +27,8 @@ const facts = (overrides: Partial<PolicyFacts> = {}): PolicyFacts => ({
   cartItemCount: 0, quickOptions: ["Masala Dosa at Chaat Hub 1 (₹120)"], ...overrides,
 });
 
-describe("decide (§9.3)", () => {
-  it('asks one question with options for "something nice" (§12.5)', () => {
+describe("decide", () => {
+  it('asks one question with options for "something nice"', () => {
     const decision = decide(frame({}), facts());
     expect(decision).toEqual({ action: "ASK", about: "what_to_order", options: ["Masala Dosa at Chaat Hub 1 (₹120)"] });
   });
@@ -46,16 +46,16 @@ describe("decide (§9.3)", () => {
     expect(policyNote(decision)).toContain("D0685");
   });
 
-  it("acts when there is a budget or time signal even without a dish (§12.1)", () => {
+  it("acts when there is a budget or time signal even without a dish", () => {
     expect(decide(frame({ max_total: 300, max_eta: 30 }), facts()).action).toBe("ACT");
   });
 
-  it('asks what to apply "make it two" to when the cart is empty (§12.6)', () => {
+  it('asks what to apply "make it two" to when the cart is empty', () => {
     expect(decide(frame({ kind: "edit_cart", refers_to_cart: true, quantity: 2 }), facts())).toEqual({ action: "ASK", about: "empty_cart" });
     expect(decide(frame({ kind: "edit_cart", refers_to_cart: true }), facts({ cartItemCount: 1 })).action).toBe("ACT");
   });
 
-  it("says not found for an unknown restaurant and never substitutes (§12.8)", () => {
+  it("says not found for an unknown restaurant and never substitutes", () => {
     const decision = decide(
       frame({ target: "Spice House 7", target_type: "restaurant" }),
       facts({ restaurant: { found: false, closestNames: ["Spice Kitchen 79"] } }),
@@ -69,7 +69,7 @@ describe("decide (§9.3)", () => {
     expect(decision.action).toBe("ACT");
   });
 
-  it("refuses an item with no safe exact match and offers the alternatives (§12.2–12.4)", () => {
+  it("refuses an item with no safe exact match and offers the alternatives", () => {
     const decision = decide(
       frame({ target: "prawn curry", target_type: "dish" }),
       facts({ targetSearch: { exactMatch: false, alternatives: ["Paneer Curry at X (₹200)"] } }),
@@ -105,7 +105,7 @@ describe("hasExactMatch", () => {
   });
 });
 
-describe("explicit confirmation (§9.2)", () => {
+describe("explicit confirmation", () => {
   it("accepts the listed yes-phrases at the start of the message", () => {
     for (const text of ["yes", "Y", "confirm", "place it", "go ahead please", "haan", "ha", "ok place", "Yes, place the order"]) {
       expect(isExplicitConfirmation(text), text).toBe(true);
@@ -130,7 +130,7 @@ describe("explicit confirmation (§9.2)", () => {
   });
 });
 
-describe("place_order withholding (§9.2)", () => {
+describe("place_order withholding", () => {
   it("never offers place_order without an explicit confirmation", () => {
     const tools = allowedToolNames(ALL_TOOLS, { action: "ACT" }, false);
     expect(tools).not.toContain("place_order");

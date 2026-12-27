@@ -1,4 +1,4 @@
-// M5: the free-tier provider fallback chain (MASTER_GUIDE §2 "LLM budget"), with fake models.
+// M5: the free-tier provider fallback chain, with fake models.
 import { APICallError } from "ai";
 import { describe, expect, it } from "vitest";
 import {

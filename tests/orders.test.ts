@@ -85,7 +85,7 @@ describe.skipIf(!process.env.DATABASE_URL)("orders and confirmation id (M3)", as
 
   // ---- preview_order ----
 
-  it("preview returns the §10 shape and stores a 10-minute confirmation", async () => {
+  it("preview returns the documented shape and stores a 10-minute confirmation", async () => {
     const { userId, preview } = await previewedUser(1, { budget: 300 });
     expect(preview.confirmation_id).toMatch(/^cf_[A-Za-z0-9_-]{22}$/);
     expect(preview).toMatchObject({

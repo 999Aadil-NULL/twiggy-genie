@@ -1,4 +1,4 @@
-// MCP bearer tokens (MASTER_GUIDE §2, §5): "tg_" + 32 random bytes (base64url).
+// MCP bearer tokens: "tg_" + 32 random bytes (base64url).
 // Only the SHA-256 hash is stored, so a database leak does not leak usable tokens.
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, isNull } from "drizzle-orm";

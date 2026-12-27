@@ -1,4 +1,4 @@
-// Simple fixed-window rate limit, in memory (MASTER_GUIDE §5: "in-memory is fine").
+// Simple fixed-window rate limit, in memory.
 // Each server instance counts separately, so this slows abuse rather than stopping it.
 
 type Window = { startedAt: number; count: number };

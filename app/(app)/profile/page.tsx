@@ -1,6 +1,6 @@
 "use client";
 // Profile form (left) and MCP access (right). The profile is the only
-// place the delivery address can change (MASTER_GUIDE §0.5).
+// place the delivery address can change.
 import { KeyRound, TriangleExclamationPoint } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";

@@ -1,4 +1,4 @@
-// POST /api/eval/token contract (MASTER_GUIDE §5): the graders' way to get a token
+// POST /api/eval/token contract: the graders' way to get a token
 // for a fresh user with a given profile.
 import { z } from "zod";
 import { DEFAULT_PROFILE_BUDGET_INR, EVAL_BUDGET_MAX_INR } from "../config";

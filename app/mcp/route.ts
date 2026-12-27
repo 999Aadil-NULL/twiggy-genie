@@ -1,4 +1,4 @@
-// The MCP endpoint: exactly /mcp, GET and POST (MASTER_GUIDE §5, §10).
+// The MCP endpoint: exactly /mcp, GET and POST.
 // mcp-handler serves both protocol eras: 2026-07-28 (stateless) and the 2025 Streamable HTTP.
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "mcp-handler";
@@ -21,7 +21,7 @@ function unauthorized(): NextResponse {
 }
 
 async function handler(request: Request): Promise<Response> {
-  // Guardrail: a browser page on another site must not drive a user's session (§5).
+  // Guardrail: a browser page on another site must not drive a user's session.
   if (!isAllowedOrigin(request.headers.get("origin"))) {
     return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Origin not allowed." } }, { status: 403 });
   }

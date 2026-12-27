@@ -6,7 +6,7 @@ import { EVAL_TOKEN_ENABLED, EVAL_TOKEN_RATE_LIMIT_PER_MIN } from "@/lib/config"
 
 const isAllowed = createRateLimiter(EVAL_TOKEN_RATE_LIMIT_PER_MIN, 60_000);
 
-// POST /api/eval/token (required contract, no auth, MASTER_GUIDE §5)
+// POST /api/eval/token (required contract, no auth)
 // → creates a fresh eval user with the given profile and returns {"token": "tg_..."}.
 export function POST(request: NextRequest) {
   return handleRoute(async () => {

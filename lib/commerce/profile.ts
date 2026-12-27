@@ -8,7 +8,7 @@ import { profiles, users } from "../db/schema";
 import { DIETS, normaliseAllergens, normaliseDiet, type Diet } from "./diet";
 import { AppError, validationError } from "./errors";
 
-// ---- Shared input schemas (lenient: MASTER_GUIDE §5) ----
+// ---- Shared input schemas (lenient) ----
 
 export const citySchema = z.string().transform((raw, ctx) => {
   const city = normaliseCity(raw);
@@ -121,7 +121,7 @@ type NewUserInput = {
 };
 
 export async function createUserWithProfile(input: NewUserInput): Promise<string> {
-  // No address given → deliver to the city centroid (§5, §7).
+  // No address given → deliver to the city centroid.
   const address = input.address ?? cityCentroidAddress(input.city);
 
   // One transaction: never leave a user without a profile.
@@ -151,7 +151,7 @@ export async function createUserWithProfile(input: NewUserInput): Promise<string
   });
 }
 
-// ---- Updating the profile (the ONLY place a delivery address can change, §0.5) ----
+// ---- Updating the profile (the ONLY place a delivery address can change) ----
 
 export const profilePatchSchema = z
   .object({

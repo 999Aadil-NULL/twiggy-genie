@@ -125,7 +125,7 @@ export function ToolTraceView({
   rows, policy, turnMs, providers, retries = [], defaultOpen, developer, onDeveloperChange,
 }: Props & { developer: boolean; onDeveloperChange: (on: boolean) => void }) {
   const [override, setOverride] = useState<boolean | null>(null);
-  // §9: collapsed by default on phones, where the trace would push the reply off screen.
+  // Collapsed by default on phones, where the trace would push the reply off screen.
   const phone = useMediaQuery(PHONE_QUERY, false);
   const open = override ?? (defaultOpen && !phone);
   const summary = traceSummary(rows);

@@ -1,6 +1,6 @@
 "use client";
 // Top bar (64 px) with nav, city switch and account menu.
-// §9: below 640 px the logo is the glyph only and the city switch moves into the account menu.
+// Below 640 px the logo is the glyph only and the city switch moves into the account menu.
 import { ChevronDown, LogOut, MapPin, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -26,7 +26,7 @@ function CitySwitch({ className = "" }: { className?: string }) {
   const [saving, setSaving] = useState(false);
   async function change(city: string) {
     setSaving(true);
-    // The profile is the only place the delivery address changes (MASTER_GUIDE §0.5):
+    // The profile is the only place the delivery address changes:
     // a new city moves the address to that city's centre.
     await fetch("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ city }) });
     setSaving(false);

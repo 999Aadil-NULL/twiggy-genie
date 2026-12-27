@@ -1,4 +1,4 @@
-// Postgres schema (MASTER_GUIDE §4). Column names are snake_case in the database.
+// Postgres schema. Column names are snake_case in the database.
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -60,7 +60,7 @@ export const apiTokens = pgTable("api_tokens", {
     .notNull()
     .references(() => users.id),
   // Only the SHA-256 hash is stored. The unique constraint also creates the
-  // api_tokens(token_hash) index required by §4.
+  // api_tokens(token_hash) index (tokens are looked up by hash).
   tokenHash: text("token_hash").notNull().unique(),
   label: text("label"),
   createdAt: createdAt(),
@@ -137,7 +137,7 @@ export const cartItems = pgTable(
   ],
 );
 
-// ---- Confirmations and orders (§6.4) ----
+// ---- Confirmations and orders ----
 export const confirmations = pgTable("confirmations", {
   id: text("id").primaryKey(), // 'cf_' + 16 random bytes base64url
   userId: uuid("user_id")

@@ -26,7 +26,7 @@ export function SnippetTabs({ snippets }: { snippets: Snippet[] }) {
   const shown = snippets.find((s) => s.id === active) ?? snippets[0];
   return (
     // min-w-0 + max-w-full: the card never grows wider than its column, so long lines scroll
-    // inside it instead of pushing the page sideways (§9, checked at 360/390 px).
+    // inside it instead of pushing the page sideways (checked at 360/390 px).
     <div className="min-w-0 max-w-full overflow-hidden rounded-[12px] border border-line bg-trace-bg">
       <div className="flex items-center gap-2 border-b border-line px-2 pt-2">
         {/* The tabs scroll sideways on their own; Copy stays pinned on the right, never overlapped. */}

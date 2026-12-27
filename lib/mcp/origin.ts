@@ -1,4 +1,4 @@
-// Origin check for /mcp (MASTER_GUIDE §5). Browsers always send Origin, so a page on
+// Origin check for /mcp. Browsers always send Origin, so a page on
 // another site can't drive a user's MCP session (DNS-rebinding / CSRF defence).
 // Non-browser clients (Inspector proxy, scripts, LLM hosts) send none: that is allowed.
 
@@ -13,7 +13,7 @@ function originOf(url: string): string | null {
 }
 
 export function isAllowedOrigin(origin: string | null, appUrl: string | undefined = process.env.APP_URL): boolean {
-  if (origin === null || origin === "") return true; // absent Origin is allowed (§5)
+  if (origin === null || origin === "") return true; // absent Origin is allowed
 
   let hostname: string;
   try {

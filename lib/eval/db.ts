@@ -1,5 +1,5 @@
-// Eval scoring inputs read straight from the database ("admin query by eval user id",
-// MASTER_GUIDE §13): the eval user's profile and placed orders, never Genie's own words.
+// Eval scoring inputs read straight from the database ("admin query by eval user id"):
+// the eval user's profile and placed orders, never Genie's own words.
 import { eq } from "drizzle-orm";
 import { resolveToken } from "../auth/tokens";
 import { getCustomer } from "../commerce/profile";

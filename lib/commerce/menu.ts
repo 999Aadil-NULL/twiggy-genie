@@ -1,4 +1,4 @@
-// get_menu (MASTER_GUIDE §6.3, §10): every dish is listed, but unsafe ones are marked
+// get_menu: every dish is listed, but unsafe ones are marked
 // orderable:false with blocked_reasons. The description is sanitised untrusted text.
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -68,7 +68,7 @@ export function buildMenu(input: {
       rating: restaurant.rating,
       is_open: restaurant.isOpen,
       open_hours: restaurant.openHours,
-      open_now_ist: openNowIst(restaurant.openHours, now), // informational (§6.6a)
+      open_now_ist: openNowIst(restaurant.openHours, now), // informational
       eta_minutes: etaMinutes(fastestPrep, restaurant, address),
       // Third-party text: injected sentences removed, and flagged so clients know.
       ...sanitizeDescription(restaurant.description),
@@ -105,7 +105,7 @@ export async function getMenu(userId: string, rawArgs: unknown) {
   return buildMenu({ restaurant, dishes: restaurantDishes, constraints, address: customer.address });
 }
 
-// Up to 3 dishes from the same restaurant this user CAN order, for error hints (§6.6).
+// Up to 3 dishes from the same restaurant this user CAN order, for error hints.
 export async function safeAlternatives(
   restaurantId: string,
   constraints: Constraints,

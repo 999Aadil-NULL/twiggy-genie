@@ -1,4 +1,4 @@
-// Free-tier LLM fallback chain (MASTER_GUIDE §2 "LLM budget").
+// Free-tier LLM fallback chain.
 // LLM_CHAIN = "google:<model>,groq:<model>,openrouter:<model>" (ids live only in env).
 // Each model call (one agent step) tries providers in order: on a quota error it retries
 // once (honouring retry-after), then moves to the next provider for that call. A malformed
@@ -205,7 +205,7 @@ export function createFallbackModel(chain: ChainEntry[], options: FallbackOption
           const wait = attempt === 1 ? retryDelayMs(error, options.maxRetryWaitMs) : null;
           console.warn(`[genie] ${entry.label} quota error; ${wait === null ? "next provider" : `retry in ${wait} ms`}`);
           if (wait === null) {
-            exhausted.add(entry.label); // "then move to the next provider for that request" (§2)
+            exhausted.add(entry.label); // "then move to the next provider for that request"
             break;
           }
           options.onQuotaWait?.(entry.label, wait);

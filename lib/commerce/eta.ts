@@ -1,4 +1,4 @@
-// Delivery ETA (MASTER_GUIDE §7):
+// Delivery ETA:
 // eta = max prep_minutes + PICKUP_MIN + ceil(distance_km × ROAD_FACTOR / SPEED_KMPH × 60)
 import { PICKUP_MIN, ROAD_FACTOR, SPEED_KMPH } from "../config";
 

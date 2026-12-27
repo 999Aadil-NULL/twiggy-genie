@@ -1,4 +1,4 @@
-// Order simulator (MASTER_GUIDE §8): status is derived from time, no cron or worker.
+// Order simulator: status is derived from time, no cron or worker.
 // Offsets are in simulated minutes; real time = minutes × 60 / SIM_SPEED seconds.
 import { SIM_ACCEPTED_AT_MIN, SIM_PREPARING_AT_MIN, SIM_SPEED } from "../config";
 
@@ -12,7 +12,7 @@ export type SimOrder = {
   maxPrepMinutes: number; // slowest item in the order
 };
 
-// Statuses a customer can still cancel in (§8).
+// Statuses a customer can still cancel in.
 export const CANCELLABLE_STATUSES: OrderStatus[] = ["PLACED", "ACCEPTED"];
 
 function realMs(simMinutes: number, simSpeed: number): number {
