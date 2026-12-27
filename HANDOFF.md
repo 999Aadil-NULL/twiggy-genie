@@ -1,6 +1,18 @@
 # HANDOFF.md: live project state
 
-_Last updated: 27 Dec 2026 (internal notes, build spec and session prompts removed from history, force-pushed; limits from names fixed and live-checked; policy v4 tried, evaluated (11/15 → 10/15) and reverted to opt-in choice; malformed-call retry fixed; live smoke 54/54 in sin1)_
+_Last updated: 27 Dec 2026, final submission state (code freeze; see below)_
+
+## Final submission state (27 Dec 2026)
+- **Code freeze** (human decision): no commits, pushes or evals unless the human asks. Evals share the production LLM quota.
+- **Code on GitHub:** `5c18447` on `main` (https://github.com/999Aadil-NULL/twiggy-genie, public). Local `main` = `origin/main`. This HANDOFF update is the only change after it.
+- **Pre-submission checks on `origin/main` (all passed):**
+  - The five build-only files are not tracked and appear in no commit of the history.
+  - ARCHITECTURE.md has the Mermaid fix ("read cart, then re-check …"; no ";" in the sequence diagram).
+  - All 14 README image paths exist in the repo.
+- **Deployment:** Vercel's check on `5c18447` reads "Deployment has completed". Live https://twiggy-genie-seven-jet.vercel.app returns 200 (served from sin1); `/mcp` without a token returns 401 `UNAUTHORIZED` as designed. That production serves exactly `5c18447` was not verified from here (no Vercel CLI); check it on the Vercel dashboard.
+- **Last test run:** `pnpm typecheck` OK; `pnpm test` 630/630, three runs in a row.
+- **Eval headline:** 34/39 (87%), 0 constraint violations (`evals/summary.md`). The opt-in choice change is not evaluated yet (Next exact step 2). The `§` labels in `scripts/intents.extra.json` stay as they are.
+- **Local only:** the build-only files sit in the working folder, ignored via `.git/info/exclude`. The history backups and spare copies were deleted at the human's request, so no copy of the old history remains on this machine. GitHub may still serve old commits by direct hash until its cache expires; only GitHub Support can purge them sooner.
 
 ## Done
 - Dataset downloaded to `twiggy_genie_v1/`.
@@ -303,6 +315,7 @@ Scored from database state on 39 test requests: 34 succeeded with 0 constraint v
 | 23 Dec | esbuild allowed to run its install script (`pnpm-workspace.yaml` `allowBuilds`); needed by tsx/drizzle-kit/vitest | `pnpm-workspace.yaml` |
 
 ## Next exact step
+Code freeze is in effect: each step below needs the human's go-ahead before any commit, push or eval.
 1. The human checks on the live site: chat history restores after a reload, New chat, the friendly trace + Developer view, voice in Chrome on a phone (mic permission, a spoken "haan" is held, the 900 ms end of speech, "Read replies aloud" speaks the short summary and stops on send / mic tap), the Rasmalai sequence (cart 1x → "rasmalai ka order confirm kar do" → preview 1x, sidebar 1x), a vague request ("kuch meetha 200 ke andar") showing 3 cards + "Which one would you like?" and Add → preview, the live steps while Genie works, and installability on a phone (the README screenshots are done).
 2. When the free quota allows: rerun the policy v4 failures on the opt-in code as a labelled row (`--only S5#1,S8#1,S15#1,S20#1,S23#1 --label "opt-in choice"`), and record it in evals/notes.md.
 3. Submit: repo URL https://github.com/999Aadil-NULL/twiggy-genie, live URL (must stay up until 31 Jan), the 3-line summary above (≤ 600 characters).
