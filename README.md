@@ -2,7 +2,7 @@
 
 Order food from any AI assistant, safely. Twiggy Genie is a food-ordering backend with an **MCP server** (`/mcp`, 11 tools) and **Genie**, a chat agent that orders through that same MCP server. Diet, allergens, open status, delivery area and "never order without the user's yes" are enforced **in server code**, so they hold for any client and whatever a model says.
 
-**Live:** https://twiggy-genie-seven-jet.vercel.app · MCP endpoint: `https://twiggy-genie-seven-jet.vercel.app/mcp` · Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
+**Live:** https://twiggy-genie-seven-jet.vercel.app · **Repo:** https://github.com/999Aadil-NULL/twiggy-genie · MCP endpoint: `https://twiggy-genie-seven-jet.vercel.app/mcp` · Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ---
 
@@ -172,13 +172,48 @@ Labelled reruns (shown in the summary, never counted): S9 and S23 pass after the
 
 ## Screenshots
 
+All taken on the live site (https://twiggy-genie-seven-jet.vercel.app), except the MCP Inspector ones, which are taken against the live `/mcp`. The full list is in [docs/screenshots/INDEX.md](docs/screenshots/INDEX.md).
+
+![Landing page hero on the live site](docs/screenshots/live-landing.png)
+*Landing hero: the plain headline and a chat mock with friendly steps and "Blocked: contains peanut".*
+
+### Ordering
+
+| | |
+|---|---|
+| ![Three labelled options](docs/screenshots/live-choice.png) | ![Options on request](docs/screenshots/live-options-on-request.png) |
+| *"Meetha 300 ke andar": 3 safe options, one per restaurant, with honest labels ("Cheapest · Top rated", "Fastest").* | *"Show menu card for Dosa nearby": options when asked for, with labels and option chips.* |
+| ![Preview card](docs/screenshots/live-preview.png) | ![Order placed](docs/screenshots/live-order-placed.png) |
+| *"masala dosa under 300": preview card with total, ETA, address, expiry countdown and Confirm.* | *Pick an option, preview within the ₹300 limit, "Yes, place the order": order placed, live tracker in the sidebar.* |
+
+### Guardrails
+
+![Preview blocked over the stated limit](docs/screenshots/live-limit-blocked.png)
+*Cart raised to 15 × ₹286 = ₹4,290: the server blocks the preview "over the ₹300 limit you mentioned" (`max_total`).*
+
+### Developer view
+
+![Developer view of the tool trace](docs/screenshots/live-developer-view.png)
+*Raw tool calls (`add_to_cart`, `preview_order {max_total: 300}`, `place_order`), timings and providers, including a fallback.*
+
 `/mcp` in MCP Inspector against the live deployment (legacy and modern protocol eras):
 
 | Full order flow (legacy era) | Typed tools (legacy era) | Modern era |
 |---|---|---|
 | ![place_order in Inspector](docs/screenshots/mcp-inspector-legacy-place-order.png) | ![tools list](docs/screenshots/mcp-inspector-legacy-tools-add-to-cart.png) | ![modern era](docs/screenshots/mcp-inspector-modern-tools-add-to-cart.png) |
+| *`preview_order` → `place_order` succeeded, with structured output.* | *11 tools; `add_to_cart` with its typed schema.* | *The same 11 tools in the 2026-07-28 stateless era.* |
 
-App screenshots from the live site will be added here.
+### Tracking
+
+![Order detail with live stepper](docs/screenshots/live-tracking.png)
+*Order detail: live stepper (Placed → Accepted → Preparing → On the way), simulated clock, address from the profile.*
+
+### Mobile
+
+| | | |
+|---|---|---|
+| <img src="docs/screenshots/mobile-nearby-menu.jpg" alt="Nearby menu on a phone" width="240"> | <img src="docs/screenshots/mobile-dish-cards.jpg" alt="Dish cards on a phone" width="240"> | <img src="docs/screenshots/mobile-live-status.jpg" alt="Live status on a phone" width="240"> |
+| *A dictated request for nearby menus, safe dishes and the cart summary bar.* | *Dish cards with Add, veg marks, spice, allergens and ETA.* | *Live status "Writing the reply…" while Genie works.* |
 
 ---
 
@@ -221,3 +256,4 @@ pnpm eval:summary evals/results-baseline.json evals/results-postfix.json   # reb
 - Opening hours are informational; order statuses are simulated.
 - Voice input depends on the browser (none in Firefox), and Chrome sends audio to Google's speech service; the mic is optional and typing always works.
 - The eval is small (39 intents, k = 1) with a scripted user; X13 fails partly because of the scripted user.
+- Genie's model text can confuse related allergens (e.g. called a tree-nut profile 'peanut') when it answers without a tool call; it errs on the cautious side and the server's allergen check is unaffected.

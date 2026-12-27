@@ -41,5 +41,21 @@ Taken locally (`pnpm dev` on the Neon test branch) in headless Chrome at 1440 ×
 | `live-login.png` | Login with show-password toggle. |
 | `live-chat-empty-voice.png` | Empty chat while dictating ("Kuchh Meetha 200 ke andar", mic recording, stop button), time-of-day chips, constraint bar ("Budget per order", "Spent today"), sidebar with Your usual. |
 
-Still to take (batch 2, after the open issue is fixed): `live-choice.png`, `live-blocked.png`, `live-developer-view.png`, `live-preview.png`, `live-injection.png`, `live-tracking.png`, `mobile-chat.png`, `mobile-voice.png`.
-Note for Claude Code: add these to README "Screenshots" only once batch 2 exists; don't edit the images.
+## Live site screenshots, batch 2 (27 Dec 2026, taken by the human on the live site)
+
+| File | Shows | Use in README |
+|---|---|---|
+| `live-choice.png` | "Meetha 300 ke andar" → 3 safe options, one per restaurant, honest labels ("Cheapest · Top rated", "Fastest"), Hinglish question | Ordering |
+| `live-options-on-request.png` | "Show menu card for Dosa nearby" → options on request with labels, option chips | Ordering |
+| `live-preview.png` | "masala dosa under 300" → preview card (₹286, ETA, address, expiry countdown, Confirm) | Ordering |
+| `live-order-placed.png` | Pick an option → preview within the ₹300 limit → "Yes, place the order" → order placed; friendly steps; live tracker in sidebar | Ordering |
+| `live-limit-blocked.png` | Cart raised to 15 × ₹286 = ₹4,290 → preview **Blocked: over the ₹300 limit you mentioned** (server `max_total`), sidebar shows "Over your profile budget" | Guardrails |
+| `live-developer-view.png` | Developer view: raw tool calls (`add_to_cart`, `preview_order {max_total:300}`, `place_order`), timings, providers incl. a fallback (qwen → gemini) | Developer view |
+| `live-tracking.png` | Order detail with live stepper (Placed → Accepted → Preparing → On the way), simulated clock, address from profile | Tracking |
+| `mobile-nearby-menu.jpg` | Phone: "show menu card for nearby restaurants" (dictated, "Listening…"), safe dishes, cart summary bar | Mobile |
+| `mobile-dish-cards.jpg` | Phone: dish cards with Add buttons, veg marks, spice, allergens, ETA | Mobile |
+| `mobile-live-status.jpg` | Phone: live status "Writing the reply…" while Genie works, progress bar on the composer | Mobile |
+| `known-issue-allergen-mixup.png` | **Not for README.** "Show masala dosa with peanut": with only *tree nut* in the profile, Genie (0 tool calls) wrongly called it "tree_nut (peanut)" and refused. Over-cautious model text, no unsafe action; record as a known limitation / follow-up. | Known limitations only |
+
+Not captured: the peanut BLOCKED step (`live-landing.png` hero shows the same blocked-step UI), the injection case (R041 Dosa House 41, Pune), the mobile cart sheet open, and a held spoken "haan".
+
